@@ -1,0 +1,673 @@
+role_id,role,module_id,module,create,read,update,delete,approve,reject,export,reverse,sync,post,manage
+R01,Super Admin,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R01,Super Admin,M02,User & Role Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,Yes
+R01,Super Admin,M03,Branch Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,Yes
+R01,Super Admin,M04,Farmer Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M05,Milk Collection,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,No,Yes
+R01,Super Admin,M06,Milk Quality,Yes,Yes,Yes,No,Yes,Yes,Yes,No,Yes,No,Yes
+R01,Super Admin,M07,Milk Pricing,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M08,Farmer Payments,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M09,Inventory,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,Yes,Yes
+R01,Super Admin,M10,Suppliers,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M11,Procurement,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M12,Sales,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M13,Expenses,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M14,Accounting,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M15,Employees,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M16,Transport,Yes,Yes,Yes,No,Yes,Yes,Yes,No,Yes,No,Yes
+R01,Super Admin,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,Yes
+R01,Super Admin,M18,Notifications,Yes,Yes,Yes,No,No,No,No,No,Yes,No,Yes
+R01,Super Admin,M19,Audit Logs,No,Yes,No,No,No,No,Yes,No,No,No,No
+R01,Super Admin,M20,Backup & Restore,Yes,Yes,No,No,Yes,No,Yes,No,No,No,Yes
+R01,Super Admin,M21,Milk Processing,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,Yes,Yes
+R01,Super Admin,M22,Customer Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M23,System Configuration,Yes,Yes,Yes,No,Yes,No,Yes,No,No,No,Yes
+R01,Super Admin,M24,AMCS & Hardware Integration,Yes,Yes,Yes,No,Yes,No,Yes,No,No,No,Yes
+R01,Super Admin,M25,BMC & Chilling Centre Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M26,Batch Traceability & Recall,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R01,Super Admin,M27,Production Planning & BOM,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M28,Cold Chain Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M29,Asset & Equipment Maintenance,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M30,Packaging Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M31,Distributor & Retailer Portal,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M32,Subscription & Home Delivery,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R02,Dairy Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R02,Dairy Manager,M02,User & Role Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M03,Branch Management,No,Yes,Yes,No,No,No,Yes,No,No,No,Yes
+R02,Dairy Manager,M04,Farmer Management,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M05,Milk Collection,No,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,No,No
+R02,Dairy Manager,M06,Milk Quality,No,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M07,Milk Pricing,No,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M08,Farmer Payments,No,Yes,Yes,No,Yes,Yes,Yes,Yes,No,No,No
+R02,Dairy Manager,M09,Inventory,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M10,Suppliers,No,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M11,Procurement,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M12,Sales,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M13,Expenses,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M14,Accounting,No,Yes,No,No,Yes,Yes,Yes,Yes,No,Yes,No
+R02,Dairy Manager,M15,Employees,No,Yes,Yes,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M16,Transport,No,Yes,Yes,No,Yes,No,Yes,No,Yes,No,No
+R02,Dairy Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M18,Notifications,Yes,Yes,Yes,No,No,No,No,No,Yes,No,No
+R02,Dairy Manager,M19,Audit Logs,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R02,Dairy Manager,M21,Milk Processing,No,Yes,Yes,No,Yes,Yes,Yes,No,Yes,Yes,No
+R02,Dairy Manager,M22,Customer Management,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M23,System Configuration,No,Yes,No,No,No,No,No,No,No,No,No
+R02,Dairy Manager,M24,AMCS & Hardware Integration,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M25,BMC & Chilling Centre Management,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M26,Batch Traceability & Recall,Yes,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M27,Production Planning & BOM,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M28,Cold Chain Management,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M29,Asset & Equipment Maintenance,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M30,Packaging Management,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M31,Distributor & Retailer Portal,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M32,Subscription & Home Delivery,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R03,Branch Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M03,Branch Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M04,Farmer Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R03,Branch Manager,M05,Milk Collection,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,No,No
+R03,Branch Manager,M06,Milk Quality,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R03,Branch Manager,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M08,Farmer Payments,No,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M09,Inventory,No,Yes,Yes,No,Yes,No,Yes,No,No,No,No
+R03,Branch Manager,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M11,Procurement,Yes,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M13,Expenses,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M15,Employees,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M16,Transport,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M18,Notifications,Yes,Yes,Yes,No,No,No,No,No,Yes,No,No
+R03,Branch Manager,M19,Audit Logs,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M20,Backup & Restore,Yes,Yes,No,No,No,No,Yes,No,No,No,Yes
+R03,Branch Manager,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M24,AMCS & Hardware Integration,No,Yes,No,No,No,No,No,No,Yes,No,No
+R03,Branch Manager,M25,BMC & Chilling Centre Management,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R03,Branch Manager,M26,Batch Traceability & Recall,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M28,Cold Chain Management,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R03,Branch Manager,M29,Asset & Equipment Maintenance,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M03,Branch Management,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M04,Farmer Management,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M05,Milk Collection,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R04,Collection Operator,M06,Milk Quality,Yes,Yes,Yes,No,No,No,No,No,Yes,No,No
+R04,Collection Operator,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R04,Collection Operator,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M24,AMCS & Hardware Integration,Yes,Yes,No,No,No,No,No,No,Yes,No,No
+R04,Collection Operator,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M26,Batch Traceability & Recall,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M05,Milk Collection,No,Yes,No,No,No,No,No,No,Yes,No,No
+R05,Quality Inspector,M06,Milk Quality,Yes,Yes,Yes,No,Yes,Yes,Yes,No,Yes,No,No
+R05,Quality Inspector,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R05,Quality Inspector,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M24,AMCS & Hardware Integration,No,Yes,No,No,No,No,Yes,No,No,No,No
+R05,Quality Inspector,M25,BMC & Chilling Centre Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R05,Quality Inspector,M26,Batch Traceability & Recall,Yes,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R05,Quality Inspector,M27,Production Planning & BOM,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M28,Cold Chain Management,Yes,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R05,Quality Inspector,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M30,Packaging Management,No,Yes,No,No,Yes,No,Yes,No,No,No,No
+R05,Quality Inspector,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M04,Farmer Management,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R06,Accountant,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M08,Farmer Payments,Yes,Yes,Yes,No,No,No,Yes,No,No,Yes,No
+R06,Accountant,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M10,Suppliers,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M11,Procurement,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M13,Expenses,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R06,Accountant,M14,Accounting,Yes,Yes,Yes,No,No,No,Yes,Yes,No,Yes,No
+R06,Accountant,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M19,Audit Logs,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M25,BMC & Chilling Centre Management,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M27,Production Planning & BOM,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R06,Accountant,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M30,Packaging Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M31,Distributor & Retailer Portal,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M32,Subscription & Home Delivery,No,Yes,No,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M09,Inventory,Yes,Yes,Yes,No,No,No,Yes,Yes,Yes,Yes,Yes
+R07,Inventory Manager,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M16,Transport,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M18,Notifications,No,Yes,No,No,No,No,No,No,Yes,No,No
+R07,Inventory Manager,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M21,Milk Processing,Yes,Yes,Yes,No,No,No,Yes,No,Yes,Yes,No
+R07,Inventory Manager,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M25,BMC & Chilling Centre Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M26,Batch Traceability & Recall,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M27,Production Planning & BOM,No,Yes,No,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M28,Cold Chain Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M29,Asset & Equipment Maintenance,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M30,Packaging Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M09,Inventory,No,Yes,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M10,Suppliers,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M11,Procurement,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M18,Notifications,No,Yes,No,No,No,No,No,No,Yes,No,No
+R08,Procurement Officer,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M27,Production Planning & BOM,No,Yes,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M29,Asset & Equipment Maintenance,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M30,Packaging Management,No,Yes,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M16,Transport,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,Yes
+R09,Transport Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R09,Transport Manager,M18,Notifications,No,Yes,No,No,No,No,No,No,Yes,No,No
+R09,Transport Manager,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M21,Milk Processing,No,Yes,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M25,BMC & Chilling Centre Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R09,Transport Manager,M26,Batch Traceability & Recall,No,Yes,No,No,No,No,Yes,No,No,No,No
+R09,Transport Manager,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M28,Cold Chain Management,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R09,Transport Manager,M29,Asset & Equipment Maintenance,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R09,Transport Manager,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M31,Distributor & Retailer Portal,No,Yes,No,No,No,No,Yes,No,No,No,No
+R09,Transport Manager,M32,Subscription & Home Delivery,No,Yes,No,No,No,No,Yes,No,No,No,No
+R10,Employee,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R10,Employee,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M15,Employees,No,Yes,No,No,No,No,No,No,No,No,No
+R10,Employee,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M17,Reports,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R10,Employee,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M29,Asset & Equipment Maintenance,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R10,Employee,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M04,Farmer Management,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M05,Milk Collection,No,Yes,No,No,No,No,Yes,No,No,No,No
+R11,Farmer,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M08,Farmer Payments,No,Yes,No,No,No,No,Yes,No,No,No,No
+R11,Farmer,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R11,Farmer,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M29,Asset & Equipment Maintenance,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R11,Farmer,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R12,Auditor,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M03,Branch Management,No,Yes,No,No,No,No,No,No,No,No,No
+R12,Auditor,M04,Farmer Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M05,Milk Collection,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M06,Milk Quality,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M07,Milk Pricing,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M08,Farmer Payments,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M14,Accounting,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M18,Notifications,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M19,Audit Logs,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R12,Auditor,M24,AMCS & Hardware Integration,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M25,BMC & Chilling Centre Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M26,Batch Traceability & Recall,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M27,Production Planning & BOM,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M28,Cold Chain Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M30,Packaging Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M31,Distributor & Retailer Portal,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M32,Subscription & Home Delivery,No,Yes,No,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M09,Inventory,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M11,Procurement,Yes,Yes,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M21,Milk Processing,Yes,Yes,Yes,No,No,No,Yes,No,No,Yes,No
+R13,Production Manager,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M24,AMCS & Hardware Integration,No,Yes,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M25,BMC & Chilling Centre Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M26,Batch Traceability & Recall,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M27,Production Planning & BOM,Yes,Yes,Yes,No,No,No,Yes,No,No,Yes,No
+R13,Production Manager,M28,Cold Chain Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M29,Asset & Equipment Maintenance,Yes,Yes,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M30,Packaging Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R13,Production Manager,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R13,Production Manager,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M06,Milk Quality,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R14,Laboratory Technician,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R14,Laboratory Technician,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M21,Milk Processing,No,Yes,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M24,AMCS & Hardware Integration,Yes,Yes,Yes,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M25,BMC & Chilling Centre Management,Yes,Yes,Yes,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M26,Batch Traceability & Recall,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R14,Laboratory Technician,M27,Production Planning & BOM,No,Yes,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M28,Cold Chain Management,Yes,Yes,Yes,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M30,Packaging Management,Yes,Yes,Yes,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R14,Laboratory Technician,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M09,Inventory,No,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M11,Procurement,Yes,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M13,Expenses,Yes,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M16,Transport,No,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R15,Maintenance Engineer,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M24,AMCS & Hardware Integration,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R15,Maintenance Engineer,M25,BMC & Chilling Centre Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R15,Maintenance Engineer,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M28,Cold Chain Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R15,Maintenance Engineer,M29,Asset & Equipment Maintenance,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R15,Maintenance Engineer,M30,Packaging Management,No,Yes,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R15,Maintenance Engineer,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M09,Inventory,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R16,Packaging Supervisor,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R16,Packaging Supervisor,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M21,Milk Processing,No,Yes,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M26,Batch Traceability & Recall,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R16,Packaging Supervisor,M27,Production Planning & BOM,No,Yes,No,No,No,No,Yes,No,No,No,No
+R16,Packaging Supervisor,M28,Cold Chain Management,No,Yes,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M29,Asset & Equipment Maintenance,Yes,Yes,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M30,Packaging Management,Yes,Yes,Yes,No,No,No,Yes,No,No,Yes,No
+R16,Packaging Supervisor,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R16,Packaging Supervisor,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M06,Milk Quality,Yes,Yes,Yes,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M09,Inventory,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R17,Cold Storage Operator,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M12,Sales,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M16,Transport,Yes,Yes,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R17,Cold Storage Operator,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M24,AMCS & Hardware Integration,No,Yes,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M25,BMC & Chilling Centre Management,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R17,Cold Storage Operator,M26,Batch Traceability & Recall,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R17,Cold Storage Operator,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M28,Cold Chain Management,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R17,Cold Storage Operator,M29,Asset & Equipment Maintenance,Yes,Yes,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R17,Cold Storage Operator,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M09,Inventory,No,Yes,No,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M12,Sales,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M16,Transport,No,Yes,No,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M22,Customer Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M26,Batch Traceability & Recall,No,Yes,No,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M28,Cold Chain Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,No,No,No,No,No
+R18,Sales Manager,M30,Packaging Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M31,Distributor & Retailer Portal,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R18,Sales Manager,M32,Subscription & Home Delivery,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R19,Distributor / Retailer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M12,Sales,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R19,Distributor / Retailer,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M17,Reports,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M22,Customer Management,No,Yes,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M29,Asset & Equipment Maintenance,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R19,Distributor / Retailer,M31,Distributor & Retailer Portal,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R19,Distributor / Retailer,M32,Subscription & Home Delivery,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M12,Sales,No,Yes,Yes,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M16,Transport,No,Yes,Yes,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M17,Reports,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M22,Customer Management,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M28,Cold Chain Management,Yes,Yes,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M29,Asset & Equipment Maintenance,No,Yes,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M31,Distributor & Retailer Portal,No,Yes,No,No,No,No,No,No,No,No,No
+R20,Delivery Agent,M32,Subscription & Home Delivery,No,Yes,Yes,No,No,No,No,No,No,No,No
+R21,Household Customer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M02,User & Role Management,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M03,Branch Management,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M04,Farmer Management,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M05,Milk Collection,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M06,Milk Quality,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M07,Milk Pricing,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M08,Farmer Payments,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M09,Inventory,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M10,Suppliers,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M11,Procurement,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M12,Sales,No,Yes,No,No,No,No,Yes,No,No,No,No
+R21,Household Customer,M13,Expenses,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M14,Accounting,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M15,Employees,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M16,Transport,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M17,Reports,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M19,Audit Logs,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M21,Milk Processing,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M22,Customer Management,No,Yes,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M23,System Configuration,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M24,AMCS & Hardware Integration,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M25,BMC & Chilling Centre Management,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M26,Batch Traceability & Recall,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M27,Production Planning & BOM,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M28,Cold Chain Management,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M29,Asset & Equipment Maintenance,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M30,Packaging Management,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M31,Distributor & Retailer Portal,No,No,No,No,No,No,No,No,No,No,No
+R21,Household Customer,M32,Subscription & Home Delivery,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No

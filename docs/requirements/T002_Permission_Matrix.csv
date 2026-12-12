@@ -1,0 +1,124 @@
+role_id,role,module_id,module,create,read,update,delete,approve,reject,export,reverse,sync,post,manage
+R01,Super Admin,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R01,Super Admin,M02,User & Role Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,Yes
+R01,Super Admin,M03,Branch Management,Yes,Yes,Yes,No,No,No,Yes,No,No,No,Yes
+R01,Super Admin,M04,Farmer Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M05,Milk Collection,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,No,Yes
+R01,Super Admin,M06,Milk Quality,Yes,Yes,Yes,No,Yes,Yes,Yes,No,Yes,No,Yes
+R01,Super Admin,M07,Milk Pricing,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M08,Farmer Payments,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M09,Inventory,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,Yes,Yes
+R01,Super Admin,M10,Suppliers,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M11,Procurement,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M12,Sales,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M13,Expenses,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M14,Accounting,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,No,Yes,Yes
+R01,Super Admin,M15,Employees,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M16,Transport,Yes,Yes,Yes,No,Yes,Yes,Yes,No,Yes,No,Yes
+R01,Super Admin,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,Yes
+R01,Super Admin,M18,Notifications,Yes,Yes,Yes,No,No,No,No,No,Yes,No,Yes
+R01,Super Admin,M19,Audit Logs,No,Yes,No,No,No,No,Yes,No,No,No,No
+R01,Super Admin,M20,Backup & Restore,Yes,Yes,No,No,Yes,No,Yes,No,No,No,Yes
+R01,Super Admin,M21,Milk Processing,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,Yes,Yes
+R01,Super Admin,M22,Customer Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,Yes
+R01,Super Admin,M23,System Configuration,Yes,Yes,Yes,No,Yes,No,Yes,No,No,No,Yes
+R02,Dairy Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R02,Dairy Manager,M02,User & Role Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M03,Branch Management,No,Yes,Yes,No,No,No,Yes,No,No,No,Yes
+R02,Dairy Manager,M04,Farmer Management,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M05,Milk Collection,No,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,No,No
+R02,Dairy Manager,M06,Milk Quality,No,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M07,Milk Pricing,No,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M08,Farmer Payments,No,Yes,Yes,No,Yes,Yes,Yes,Yes,No,No,No
+R02,Dairy Manager,M09,Inventory,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M10,Suppliers,No,Yes,No,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M11,Procurement,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M12,Sales,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M13,Expenses,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M14,Accounting,No,Yes,No,No,Yes,Yes,Yes,Yes,No,Yes,No
+R02,Dairy Manager,M15,Employees,No,Yes,Yes,No,Yes,No,Yes,No,No,No,No
+R02,Dairy Manager,M16,Transport,No,Yes,Yes,No,Yes,No,Yes,No,Yes,No,No
+R02,Dairy Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M18,Notifications,Yes,Yes,Yes,No,No,No,No,No,Yes,No,No
+R02,Dairy Manager,M19,Audit Logs,No,Yes,No,No,No,No,Yes,No,No,No,No
+R02,Dairy Manager,M20,Backup & Restore,No,No,No,No,No,No,No,No,No,No,No
+R02,Dairy Manager,M21,Milk Processing,No,Yes,Yes,No,Yes,Yes,Yes,No,Yes,Yes,No
+R02,Dairy Manager,M22,Customer Management,No,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R02,Dairy Manager,M23,System Configuration,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M03,Branch Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M04,Farmer Management,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R03,Branch Manager,M05,Milk Collection,Yes,Yes,Yes,No,Yes,Yes,Yes,Yes,Yes,No,No
+R03,Branch Manager,M06,Milk Quality,Yes,Yes,Yes,No,Yes,Yes,Yes,No,No,No,No
+R03,Branch Manager,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M08,Farmer Payments,No,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M09,Inventory,No,Yes,Yes,No,Yes,No,Yes,No,No,No,No
+R03,Branch Manager,M11,Procurement,Yes,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M13,Expenses,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M15,Employees,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M16,Transport,Yes,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R03,Branch Manager,M18,Notifications,Yes,Yes,Yes,No,No,No,No,No,Yes,No,No
+R03,Branch Manager,M19,Audit Logs,No,Yes,No,No,No,No,No,No,No,No,No
+R03,Branch Manager,M20,Backup & Restore,Yes,Yes,No,No,No,No,Yes,No,No,No,Yes
+R04,Collection Operator,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M03,Branch Management,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M04,Farmer Management,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M05,Milk Collection,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,No
+R04,Collection Operator,M06,Milk Quality,Yes,Yes,Yes,No,No,No,No,No,Yes,No,No
+R04,Collection Operator,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R04,Collection Operator,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R04,Collection Operator,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M05,Milk Collection,No,Yes,No,No,No,No,No,No,Yes,No,No
+R05,Quality Inspector,M06,Milk Quality,Yes,Yes,Yes,No,Yes,Yes,Yes,No,Yes,No,No
+R05,Quality Inspector,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R05,Quality Inspector,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R05,Quality Inspector,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M04,Farmer Management,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R06,Accountant,M08,Farmer Payments,Yes,Yes,Yes,No,No,No,Yes,No,No,Yes,No
+R06,Accountant,M10,Suppliers,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M11,Procurement,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M13,Expenses,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R06,Accountant,M14,Accounting,Yes,Yes,Yes,No,No,No,Yes,Yes,No,Yes,No
+R06,Accountant,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R06,Accountant,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R06,Accountant,M19,Audit Logs,No,Yes,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R07,Inventory Manager,M09,Inventory,Yes,Yes,Yes,No,No,No,Yes,Yes,Yes,Yes,Yes
+R07,Inventory Manager,M16,Transport,No,Yes,Yes,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R07,Inventory Manager,M18,Notifications,No,Yes,No,No,No,No,No,No,Yes,No,No
+R07,Inventory Manager,M21,Milk Processing,Yes,Yes,Yes,No,No,No,Yes,No,Yes,Yes,No
+R08,Procurement Officer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M09,Inventory,No,Yes,No,No,No,No,No,No,No,No,No
+R08,Procurement Officer,M10,Suppliers,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M11,Procurement,Yes,Yes,Yes,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R08,Procurement Officer,M18,Notifications,No,Yes,No,No,No,No,No,No,Yes,No,No
+R09,Transport Manager,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R09,Transport Manager,M16,Transport,Yes,Yes,Yes,No,No,No,Yes,No,Yes,No,Yes
+R09,Transport Manager,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R09,Transport Manager,M18,Notifications,No,Yes,No,No,No,No,No,No,Yes,No,No
+R09,Transport Manager,M21,Milk Processing,No,Yes,No,No,No,No,No,No,No,No,No
+R10,Employee,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R10,Employee,M15,Employees,No,Yes,No,No,No,No,No,No,No,No,No
+R10,Employee,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M04,Farmer Management,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M05,Milk Collection,No,Yes,No,No,No,No,Yes,No,No,No,No
+R11,Farmer,M07,Milk Pricing,No,Yes,No,No,No,No,No,No,No,No,No
+R11,Farmer,M08,Farmer Payments,No,Yes,No,No,No,No,Yes,No,No,No,No
+R11,Farmer,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R11,Farmer,M18,Notifications,No,Yes,No,No,No,No,No,No,No,No,No
+R12,Auditor,M01,Authentication,No,Yes,No,No,No,No,No,No,No,No,No
+R12,Auditor,M03,Branch Management,No,Yes,No,No,No,No,No,No,No,No,No
+R12,Auditor,M04,Farmer Management,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M05,Milk Collection,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M06,Milk Quality,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M07,Milk Pricing,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M08,Farmer Payments,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M14,Accounting,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M17,Reports,No,Yes,No,No,No,No,Yes,No,No,No,No
+R12,Auditor,M19,Audit Logs,No,Yes,No,No,No,No,Yes,No,No,No,No

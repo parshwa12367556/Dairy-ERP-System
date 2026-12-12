@@ -1,0 +1,33 @@
+workflow_id,module_id,workflow,status
+WF01,M01,Authentication & Security,Finalized
+WF02,M02,User & Role Management,Finalized
+WF03,M03,Branch Management,Finalized
+WF04,M04,Farmer Management,Finalized
+WF05,M05,Daily Milk Collection,Finalized
+WF06,M06,Milk Quality & Laboratory,Finalized
+WF07,M07,FAT/SNF Pricing,Finalized
+WF08,M08,Farmer Payments,Finalized
+WF09,M09,Inventory Management,Finalized
+WF10,M10,Supplier Management,Finalized
+WF11,M11,Procurement Management,Finalized
+WF12,M12,Sales & Distribution,Finalized
+WF13,M13,Expense Management,Finalized
+WF14,M14,Accounting & Finance,Finalized
+WF15,M15,Employee Management,Finalized
+WF16,M16,Transport Management,Finalized
+WF17,M17,Reports & Analytics,Finalized
+WF18,M18,Notification Management,Finalized
+WF19,M19,Audit Logs,Finalized
+WF20,M20,Backup & Restore,Finalized
+WF21,M21,Milk Processing & Production,Finalized
+WF22,M22,Customer Management,Finalized
+WF23,M23,System Configuration,Finalized
+WF24,M24,AMCS & Hardware Integration,Finalized
+WF25,M25,BMC & Chilling Centre Management,Finalized
+WF26,M26,Batch Traceability & Recall,Finalized
+WF27,M27,Production Planning & Bill of Materials,Finalized
+WF28,M28,Cold Chain Management,Finalized
+WF29,M29,Asset & Equipment Maintenance,Finalized
+WF30,M30,Packaging Management,Finalized
+WF31,M31,Distributor & Retailer Portal,Finalized
+WF32,M32,Subscription & Home Delivery,Finalized
