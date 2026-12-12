@@ -1,0 +1,20 @@
+[project]
+name = "shree-milk-bank-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "Flask", "SQLAlchemy", "Flask-SQLAlchemy", "Alembic", "Flask-Migrate",
+  "psycopg[binary]", "Flask-JWT-Extended", "python-dotenv", "argon2-cffi",
+  "marshmallow", "cryptography",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["postgres: requires a disposable PostgreSQL database"]
+
+[tool.ruff]
+line-length = 100

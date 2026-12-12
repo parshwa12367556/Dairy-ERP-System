@@ -1,0 +1,24 @@
+\set ON_ERROR_STOP on
+SELECT NOT EXISTS (
+    SELECT 1 FROM pg_roles WHERE rolname IN ('smb_migrator', 'smb_runtime', 'smb_test')
+) AND NOT EXISTS (
+    SELECT 1 FROM pg_database WHERE datname IN ('smb_dev', 'smb_test')
+) AS can_provision \gset
+\if :can_provision
+CREATE ROLE smb_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE ROLE smb_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE ROLE smb_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+\password smb_migrator
+\password smb_runtime
+\password smb_test
+CREATE DATABASE smb_dev OWNER smb_migrator;
+CREATE DATABASE smb_test OWNER smb_test;
+REVOKE ALL ON DATABASE smb_dev FROM PUBLIC;
+REVOKE ALL ON DATABASE smb_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE smb_dev TO smb_runtime;
+\connect smb_dev
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO smb_runtime;
+\else
+\echo Existing Dairy ERP roles or databases found; no provisioning was attempted.
+\endif

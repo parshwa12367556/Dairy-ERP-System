@@ -1,0 +1,82 @@
+import os
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import select
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
+
+from app import create_app
+from app.extensions import db
+from app.models import Branch, CollectionDraft, Farmer, Organization
+
+pytestmark = pytest.mark.postgres
+
+
+@pytest.fixture()
+def postgres():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set TEST_DATABASE_URL to an isolated PostgreSQL database")
+    database = make_url(url).database or ""
+    if not database.endswith("_test"):
+        pytest.fail("TEST_DATABASE_URL database name must end with _test")
+    app = create_app({"APP_ENV": "testing", "SQLALCHEMY_DATABASE_URI": url})
+    path = Path(__file__).resolve().parents[1] / "migrations"
+    config = Config(str(path / "alembic.ini"))
+    config.set_main_option("script_location", str(path))
+    with app.app_context():
+        command.upgrade(config, "head")
+        yield app
+        db.session.rollback()
+
+
+def test_migrations_and_real_readiness(postgres):
+    assert postgres.test_client().get("/health/ready").status_code == 200
+    org = Organization(code=uuid4().hex, name="Synthetic")
+    db.session.add(org)
+    db.session.commit()
+    assert db.session.get(Organization, org.id) is not None
+
+
+def test_unique_constraint_rollback(postgres):
+    code = uuid4().hex
+    db.session.add_all([Organization(code=code, name="One"), Organization(code=code, name="Two")])
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+    db.session.rollback()
+    assert db.session.scalar(select(Organization).where(Organization.code == code)) is None
+
+
+def test_scoped_fk_and_quantity_check(postgres):
+    org, other = (Organization(code=uuid4().hex, name="Synthetic") for _ in range(2))
+    db.session.add_all([org, other])
+    db.session.flush()
+    branch = Branch(organization_id=org.id, code="BR", name="Synthetic")
+    db.session.add(branch)
+    db.session.flush()
+    fields = {"branch_id": branch.id, "code": uuid4().hex, "name": "Synthetic"}
+    with pytest.raises(IntegrityError), db.session.begin_nested():
+        db.session.add(Farmer(organization_id=other.id, **fields))
+        db.session.flush()
+    farmer = Farmer(organization_id=org.id, **fields)
+    db.session.add(farmer)
+    db.session.flush()
+    with pytest.raises(IntegrityError), db.session.begin_nested():
+        db.session.add(
+            CollectionDraft(
+                organization_id=org.id,
+                branch_id=branch.id,
+                farmer_id=farmer.id,
+                business_date=date(2026, 12, 12),
+                shift="morning",
+                quantity_litres=Decimal(-1),
+            )
+        )
+        db.session.flush()
+    db.session.rollback()

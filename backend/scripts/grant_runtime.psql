@@ -1,0 +1,10 @@
+\set ON_ERROR_STOP on
+SELECT current_database() = 'smb_dev' AS correct_database \gset
+\if :correct_database
+GRANT SELECT, INSERT, UPDATE ON
+    public.organizations, public.branches, public.facilities, public.farmers,
+    public.collection_drafts, public.idempotency_records TO smb_runtime;
+\else
+\echo This script grants access only on the smb_dev database.
+\quit
+\endif
