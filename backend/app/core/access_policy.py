@@ -80,6 +80,7 @@ class AccessPolicy:
                     exists().where(
                         ScopeAssignment.account_id == account_id,
                         ScopeAssignment.scope_code == scope,
+                        ScopeAssignment.revoked_at.is_(None),
                         ScopeAssignment.resource_id == resource_id,
                     )
                 )
@@ -102,6 +103,7 @@ class AccessPolicy:
             exists().where(
                 ScopeAssignment.account_id == account.id,
                 ScopeAssignment.scope_code == scope,
+                ScopeAssignment.revoked_at.is_(None),
                 ScopeAssignment.resource_id == resource_column,
             ),
         )
@@ -125,7 +127,7 @@ class AccessPolicy:
         assigned = set(
             db.session.execute(
                 select(ScopeAssignment.scope_code, ScopeAssignment.resource_id).where(
-                    ScopeAssignment.account_id == account.id
+                    ScopeAssignment.account_id == account.id, ScopeAssignment.revoked_at.is_(None)
                 )
             )
         )

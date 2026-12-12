@@ -10,6 +10,7 @@ from app.core.auth_lifecycle import audit, consume, rate_limit
 from app.core.credentials import consume_totp, digest, hasher, new_secret, password_valid
 from app.extensions import db
 from app.modules.auth import Account, AuthSession, UsedRefresh
+from app.modules.branches import Branch, ManagerAssignment
 
 auth = Blueprint("auth", __name__, url_prefix="/api/v1/auth")
 COOKIE = "smb_refresh"
@@ -49,6 +50,20 @@ def _record_failure(account, now):
     db.session.commit()
 
 
+def branch_alias(org_id, login_id):
+    if not login_id.startswith("BR"):
+        return None, True
+    branch = db.session.scalar(
+        select(Branch)
+        .where(
+            Branch.organization_id == org_id,
+            Branch.code == login_id,
+        )
+        .with_for_update(read=True)
+    )
+    return (branch.id, branch.active) if branch else (None, True)
+
+
 @auth.post("/login")
 def login():
     rate_limit("login", 25)
@@ -71,10 +86,20 @@ def login():
         return rejected()
     if not 1 <= len(login_id) <= 100 or not 1 <= len(password) <= 1024 or len(otp) > 6:
         return rejected()
-    account = db.session.scalar(
-        select(Account)
-        .where(Account.organization_id == org_id, Account.login_id == login_id)
-        .with_for_update()
+    branch_id, branch_active = branch_alias(org_id, login_id)
+    account_query = select(Account).where(Account.organization_id == org_id)
+    if branch_id:
+        account_query = account_query.join(
+            ManagerAssignment, ManagerAssignment.account_id == Account.id
+        ).where(
+            ManagerAssignment.branch_id == branch_id,
+            ManagerAssignment.ended_at.is_(None),
+            Account.role_code == "R03",
+        )
+    else:
+        account_query = account_query.where(Account.login_id == login_id)
+    account = (
+        db.session.scalar(account_query.with_for_update(of=Account)) if branch_active else None
     )
     now = _now()
     password_hash = account.password_hash if account else current_app.extensions["dummy_auth_hash"]

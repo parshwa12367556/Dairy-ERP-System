@@ -8,7 +8,17 @@ from werkzeug.exceptions import HTTPException
 from app import models
 from app.api.account_security import security
 from app.api.auth import active_session, auth, rejected
+from app.api.branches import branches
+from app.api.farmers import farmers
+from app.api.finance import accounting, financial_views
 from app.api.health import health
+from app.api.milk_collections import collections
+from app.api.milk_quality import quality
+from app.api.milk_rates import rates
+from app.api.portal import portal
+from app.api.settlements import payments
+from app.api.supply import inventory, procurement, suppliers
+from app.api.transport import transport
 from app.config import settings
 from app.core.access_policy import AccessPolicy
 from app.core.auth_commands import (
@@ -18,6 +28,9 @@ from app.core.auth_commands import (
     seed_permission_matrix,
 )
 from app.core.credentials import hasher, new_secret
+from app.core.directory_seed import seed_local_directory
+from app.core.finance_seed import seed_local_finance
+from app.core.milk_seed import seed_local_milk
 from app.extensions import db, jwt, migrate
 
 
@@ -51,10 +64,29 @@ def create_app(overrides=None):
         app.extensions["dummy_auth_hash"] = hasher.hash(new_secret())
         app.register_blueprint(auth)
         app.register_blueprint(security)
+        app.register_blueprint(branches)
+        app.register_blueprint(farmers)
+        app.register_blueprint(portal)
+        if app.config["MILK_DEV_ENABLED"]:
+            app.register_blueprint(collections)
+            app.register_blueprint(quality)
+            app.register_blueprint(rates)
+            app.cli.add_command(seed_local_milk)
+            if app.config["FINANCE_DEV_ENABLED"]:
+                app.register_blueprint(payments)
+                app.register_blueprint(accounting)
+                app.register_blueprint(financial_views)
+                app.cli.add_command(seed_local_finance)
+        if app.config["SUPPLY_DEV_ENABLED"]:
+            app.register_blueprint(inventory)
+            app.register_blueprint(suppliers)
+            app.register_blueprint(procurement)
+            app.register_blueprint(transport)
         app.cli.add_command(create_local_account)
         app.cli.add_command(read_simulated_delivery)
         app.cli.add_command(seed_local_identities)
         app.cli.add_command(seed_permission_matrix)
+        app.cli.add_command(seed_local_directory)
 
     @app.before_request
     def assign_request_id():
@@ -69,6 +101,7 @@ def create_app(overrides=None):
 
     @app.errorhandler(HTTPException)
     def handle_http_error(error):
+        db.session.rollback()
         response = error.get_response()
         response.set_data(
             app.json.dumps(

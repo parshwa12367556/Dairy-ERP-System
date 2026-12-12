@@ -1,0 +1,12 @@
+export type User = { account_id: string; role_code: string }
+export type Branch = { id: string; manager_account_id?: string | null; code: string; name: string; active: boolean; version?: number; contact?: string; address?: string; village?: string; district?: string; taluka?: string; state?: string; configuration?: {collection_enabled?: boolean} }
+export type Farmer = { id: string; code: string; name: string; branch_id: string; status: string; version: number; village?: string; district?: string; taluka?: string; address?: string; state?: string; milk_types: string[]; bank_account_masked?: string; registration_date?: string }
+export type Portal = { organization: string; branches: Branch[]; screens: Record<string, boolean>; counts: Record<string, number> }
+export type Collection = { id: string; date: string; branch_id: string; farmer_id: string; shift: string; milk_type: string; quantity: string; unit: string; status: string; version: number; receipt_number?: string }
+export type Receipt = Collection & { receipt_number: string; receipt_type: string; branch_name?: string; farmer_code: string; farmer_name: string; fat?: string; snf?: string; rate?: string; payable?: string }
+export type Summary = { date: string; counts: Record<string, number>; eligible_amount: string; quantity_by_unit: Record<string, string>; finalized_groups: { shift: string; milk_type: string; unit: string; quantity: string; weighted_fat: string | null; weighted_snf: string | null }[] }
+export type Settlement = { id: string; farmer_id: string; branch_id: string; cycle_date: string; period_start: string; amount: string; opening: string; earnings: string; status: string; version: number; payment_id?: string }
+export type Payment = { id: string; settlement_id: string; amount: string; status: string; version: number; posted_at?: string; receipt_number?: string; journal_id?: string }
+export type Statement = { farmer_code: string; earnings: string; verified_paid: string; outstanding: string; settlements: Settlement[]; verified_payments: Payment[] }
+export type Sample = { id: string; collection_id: string; status: string; version: number; source: string; results: Record<string, string | null>; evidence_reference?: string; reason?: string }
+export type Rate = { id: string; version: number; status: string; milk_type: string; method: string; basis: string; start_date: string; end_date?: string; fat_rate: string; snf_rate: string; branch_id?: string }

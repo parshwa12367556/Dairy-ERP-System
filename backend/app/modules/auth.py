@@ -12,6 +12,7 @@ class Account(Entity, db.Model):
     __tablename__ = "auth_accounts"
     __table_args__ = (
         UniqueConstraint("organization_id", "login_id"),
+        UniqueConstraint("organization_id", "id", name="uq_auth_accounts_org_id"),
         CheckConstraint("role_code ~ '^R(0[1-9]|1[0-9]|2[01])$'", name="role_code"),
         CheckConstraint("failed_attempts >= 0", name="nonnegative_failed_attempts"),
     )
@@ -87,4 +88,6 @@ class SecurityAudit(Entity, db.Model):
         ForeignKey("auth_accounts.id", ondelete="RESTRICT"), index=True
     )
     action: Mapped[str] = mapped_column(String(80))
+    resource_type: Mapped[str | None] = mapped_column(String(32))
+    resource_id: Mapped[UUID | None] = mapped_column(index=True)
     request_id: Mapped[str] = mapped_column(String(64))

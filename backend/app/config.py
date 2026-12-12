@@ -15,6 +15,9 @@ def settings(overrides=None):
         "JWT_SECRET_KEY": os.getenv("JWT_SECRET_KEY"),
         "TESTING": False,
         "AUTH_DEV_SIMULATOR": os.getenv("AUTH_DEV_SIMULATOR", "0") == "1",
+        "FINANCE_DEV_ENABLED": os.getenv("FINANCE_DEV_ENABLED", "0") == "1",
+        "MILK_DEV_ENABLED": os.getenv("MILK_DEV_ENABLED", "0") == "1",
+        "SUPPLY_DEV_ENABLED": os.getenv("SUPPLY_DEV_ENABLED", "0") == "1",
         "AUTH_ENABLED": os.getenv("AUTH_ENABLED", "0") == "1",
         "AUTH_TOTP_KEY": os.getenv("AUTH_TOTP_KEY"),
         "AUTH_MATRIX_PATH": Path(__file__).resolve().parents[2]
@@ -57,6 +60,12 @@ def settings(overrides=None):
         config.update(
             SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax"
         )
+    if config["SUPPLY_DEV_ENABLED"] and (env == "production" or not config["AUTH_ENABLED"]):
+        raise ValueError("Synthetic supply workflows require development authentication")
+    if config["FINANCE_DEV_ENABLED"] and (env == "production" or not config["MILK_DEV_ENABLED"]):
+        raise ValueError("Synthetic finance requires development milk workflows")
+    if config["MILK_DEV_ENABLED"] and (env == "production" or not config["AUTH_ENABLED"]):
+        raise ValueError("Synthetic milk workflows require development authentication")
     if config["AUTH_ENABLED"]:
         if env == "production":
             raise ValueError("Authentication rollout remains disabled in production")

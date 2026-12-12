@@ -1,6 +1,7 @@
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.model import Entity
@@ -21,6 +22,7 @@ class ScopeAssignment(Entity, db.Model):
     )
     scope_code: Mapped[str] = mapped_column(String(3))
     resource_id: Mapped[UUID] = mapped_column(index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PermissionSnapshot(db.Model):

@@ -102,10 +102,15 @@ def invalidate_challenges(account_id, *purposes):
     )
 
 
-def audit(actor_id, subject_id, action):
+def audit(actor_id, subject_id, action, *, resource_type=None, resource_id=None):
     db.session.add(
         SecurityAudit(
-            actor_id=actor_id, subject_id=subject_id, action=action, request_id=g.request_id
+            actor_id=actor_id,
+            subject_id=subject_id,
+            action=action,
+            request_id=g.request_id,
+            resource_type=resource_type,
+            resource_id=resource_id,
         )
     )
 
