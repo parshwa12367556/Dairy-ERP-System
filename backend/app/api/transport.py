@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, abort, g, jsonify
@@ -6,10 +7,14 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.directory_validation import body, precondition, text_value, typed_id
 from app.core.auth_lifecycle import audit, authenticated, now
+from app.core.directory_policy import policy
 from app.extensions import db
-from app.modules.intake_ledger import RawMilkMovement, SourceBatch
-from app.modules.supply import StockPosition, StorageLocation, Warehouse
 from app.modules.access import ScopeAssignment
+from app.modules.branches import Branch
+from app.modules.chilling import Facility
+from app.modules.collections import CollectionDraft
+from app.modules.intake_ledger import RawMilkMovement, SourceBatch
+from app.modules.supply import StockItem, StockPosition, StorageLocation, Warehouse
 from app.modules.transport import (
     TransportDriver,
     TransportRoute,
@@ -28,13 +33,7 @@ def response(data, code=200, entity=None):
 
 
 def require_transport(actor, category):
-    allowed = {
-        "R01": {"read", "create", "update", "approve", "manage"},
-        "R02": {"read", "create", "update", "approve"},
-        "R03": {"read", "create"},
-        "R07": {"read", "create", "update"},
-    }
-    if category not in allowed.get(actor.role_code, set()):
+    if category not in policy().grants.get((actor.role_code, "M16"), ()):
         abort(403)
 
 
@@ -55,7 +54,7 @@ def record(actor, action, kind, resource_id):
 
 
 def facility_assigned(actor, facility_id):
-    if actor.role_code in {"R01", "R02"}:
+    if actor.role_code == "R01":
         return True
     return bool(db.session.scalar(
         select(ScopeAssignment.id).where(
@@ -65,6 +64,56 @@ def facility_assigned(actor, facility_id):
             ScopeAssignment.revoked_at.is_(None),
         )
     ))
+
+
+def require_route_scope(actor, route):
+    if route.organization_id != actor.organization_id:
+        abort(404)
+    facilities = set(
+        db.session.scalars(
+            select(Facility.id)
+            .join(Branch, Branch.id == Facility.branch_id)
+            .where(
+                Facility.id.in_((route.origin_facility_id, route.destination_facility_id)),
+                Facility.active.is_(True),
+                Branch.organization_id == actor.organization_id,
+            )
+        )
+    )
+    if facilities != {route.origin_facility_id, route.destination_facility_id}:
+        abort(404)
+    if not facility_assigned(actor, route.origin_facility_id) or not facility_assigned(
+        actor, route.destination_facility_id
+    ):
+        abort(403)
+
+
+def require_trip_scope(actor, trip):
+    route = db.session.get(TransportRoute, trip.route_id)
+    if not route:
+        abort(404)
+    require_route_scope(actor, route)
+    origin = db.session.get(StorageLocation, trip.origin_location_id)
+    if not origin:
+        abort(404)
+    origin_warehouse = db.session.get(Warehouse, origin.warehouse_id)
+    if origin_warehouse.facility_id != route.origin_facility_id:
+        abort(409, description="Trip origin does not match the delivery route")
+    if trip.destination_location_id:
+        destination = db.session.get(StorageLocation, trip.destination_location_id)
+        if not destination:
+            abort(404)
+        destination_warehouse = db.session.get(Warehouse, destination.warehouse_id)
+        if destination_warehouse.facility_id != route.destination_facility_id:
+            abort(409, description="Trip destination does not match the delivery route")
+
+
+def batch_organization(batch):
+    if batch.item_id:
+        item = db.session.get(StockItem, batch.item_id)
+        return item.organization_id if item else None
+    collection = db.session.get(CollectionDraft, batch.collection_id)
+    return collection.organization_id if collection else None
 
 
 @transport.get("/vehicles")
@@ -161,8 +210,7 @@ def route_create(_session, actor):
         origin_facility_id=typed_id(values["origin_facility_id"]),
         destination_facility_id=typed_id(values["destination_facility_id"]),
     )
-    if not facility_assigned(actor, row.origin_facility_id) or not facility_assigned(actor, row.destination_facility_id):
-        abort(403)
+    require_route_scope(actor, row)
     db.session.add(row)
     try:
         db.session.flush()
@@ -191,17 +239,24 @@ def trip_create(_session, actor):
         abort(404)
     if not driver or driver.organization_id != actor.organization_id or not driver.active:
         abort(404)
-    if not route or route.organization_id != actor.organization_id:
+    if not route:
         abort(404)
-    if not facility_assigned(actor, route.origin_facility_id) or not facility_assigned(actor, route.destination_facility_id):
-        abort(403)
-    if not batch or batch.state != "released":
+    require_route_scope(actor, route)
+    if (
+        not batch
+        or batch_organization(batch) != actor.organization_id
+        or batch.state != "released"
+        or batch.expires_on is not None
+        and batch.expires_on < date.today()
+    ):
         abort(409)
     if not origin:
         abort(404)
     origin_warehouse = db.session.get(Warehouse, origin.warehouse_id)
     if origin_warehouse.organization_id != actor.organization_id:
         abort(403)
+    if origin_warehouse.facility_id != route.origin_facility_id:
+        abort(409, description="Trip origin does not match the delivery route")
     destination = None
     if values.get("destination_location_id"):
         destination = db.session.get(StorageLocation, typed_id(values["destination_location_id"]))
@@ -210,6 +265,8 @@ def trip_create(_session, actor):
         destination_warehouse = db.session.get(Warehouse, destination.warehouse_id)
         if destination_warehouse.organization_id != actor.organization_id:
             abort(403)
+        if destination_warehouse.facility_id != route.destination_facility_id:
+            abort(409, description="Trip destination does not match the delivery route")
     loaded = decimal_value(values["loaded_quantity"], positive=True)
     if loaded > vehicle.capacity:
         abort(409, description="Loaded quantity exceeds tanker capacity")
@@ -254,8 +311,18 @@ def trip_dispatch(_session, actor, id):
     if not trip:
         abort(404)
     precondition(trip)
+    require_trip_scope(actor, trip)
     if trip.status != "scheduled":
         abort(409)
+    batch = db.session.get(SourceBatch, trip.source_batch_id)
+    if (
+        not batch
+        or batch_organization(batch) != actor.organization_id
+        or batch.state != "released"
+        or batch.expires_on is not None
+        and batch.expires_on < date.today()
+    ):
+        abort(409, description="Batch is unavailable for dispatch")
     position = db.session.scalar(
         select(StockPosition).where(
             StockPosition.location_id == trip.origin_location_id,
@@ -288,6 +355,7 @@ def trip_receive(_session, actor, id):
     if not trip:
         abort(404)
     precondition(trip)
+    require_trip_scope(actor, trip)
     if trip.status != "in_transit" or not trip.destination_location_id:
         abort(409)
     values = body({"received_quantity", "loss_quantity"}, {"received_quantity", "loss_quantity"})
@@ -350,6 +418,7 @@ def trip_references(_session, actor, id):
     if not trip:
         abort(404)
     precondition(trip)
+    require_trip_scope(actor, trip)
     values = body({"fuel_expense_reference", "maintenance_reference"})
     if "fuel_expense_reference" in values:
         trip.fuel_expense_reference = text_value(values["fuel_expense_reference"], 80)
@@ -372,6 +441,7 @@ def trip_close(_session, actor, id):
     if not trip:
         abort(404)
     precondition(trip)
+    require_trip_scope(actor, trip)
     if trip.status != "received":
         abort(409)
     trip.status = "closed"

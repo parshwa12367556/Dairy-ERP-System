@@ -1,12 +1,12 @@
+import json
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
-from flask import Blueprint, abort, g, jsonify
+from cryptography.fernet import Fernet
+from flask import Blueprint, abort, current_app, g, jsonify
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from cryptography.fernet import Fernet
-from flask import current_app
 
 from app.api.directory_validation import body, precondition, text_value, typed_id
 from app.core.auth_lifecycle import audit, authenticated
@@ -73,22 +73,8 @@ def assigned(actor, scope, resource_id):
 
 
 def require_module(actor, module, category):
-    rule = {
-        ("R01", "M09"): {"read", "create", "update", "approve", "manage"},
-        ("R01", "M10"): {"read", "create", "update", "approve", "manage"},
-        ("R01", "M11"): {"read", "create", "update", "approve", "manage"},
-        ("R02", "M09"): {"read", "update", "approve"},
-        ("R02", "M10"): {"read", "approve"},
-        ("R02", "M11"): {"read", "update", "approve"},
-        ("R03", "M09"): {"read", "create"},
-        ("R03", "M11"): {"create", "read"},
-        ("R06", "M10"): {"read"},
-        ("R06", "M11"): {"read"},
-        ("R07", "M09"): {"read", "create", "update", "manage"},
-        ("R08", "M10"): {"read", "create", "update"},
-        ("R08", "M11"): {"read", "create", "update"},
-    }.get((actor.role_code, module), set())
-    if category not in rule:
+    grants = current_app.extensions["access_policy"].grants
+    if category not in grants.get((actor.role_code, module), ()):
         abort(403)
 
 
@@ -102,7 +88,7 @@ def require_warehouse(actor, warehouse_id, category="read"):
     if not warehouse:
         abort(404)
     require_module(actor, "M09", category)
-    if actor.role_code not in {"R01", "R02"} and not assigned(actor, "L12", warehouse.id):
+    if actor.role_code != "R01" and not assigned(actor, "L12", warehouse.id):
         abort(403)
     return warehouse
 
@@ -130,6 +116,17 @@ def inventory_root(_session, actor):
         .join(StorageLocation, StorageLocation.id == StockPosition.location_id)
         .join(Warehouse, Warehouse.id == StorageLocation.warehouse_id)
         .where(Warehouse.organization_id == actor.organization_id)
+        .where(
+            or_(
+                actor.role_code == "R01",
+                select(ScopeAssignment.id).where(
+                    ScopeAssignment.account_id == actor.id,
+                    ScopeAssignment.scope_code == "L12",
+                    ScopeAssignment.resource_id == Warehouse.id,
+                    ScopeAssignment.revoked_at.is_(None),
+                ).exists(),
+            )
+        )
         .limit(100)
     )
     return response(
@@ -142,7 +139,7 @@ def inventory_root(_session, actor):
                     "facility_id": str(row.facility_id),
                 }
                 for row in warehouses
-                if assigned(actor, "L12", row.id) or actor.role_code in {"R01", "R02"}
+                if assigned(actor, "L12", row.id) or actor.role_code == "R01"
             ],
             "positions": [
                 {
@@ -474,6 +471,20 @@ def record_wastage(_session, actor):
         reason=text_value(values["reason"], 240),
     )
     db.session.add(row)
+    db.session.flush()
+    batch = db.session.get(SourceBatch, position.batch_id)
+    item = db.session.get(StockItem, batch.item_id) if batch.item_id else None
+    unit = db.session.get(StockUnit, item.unit_id) if item else None
+    db.session.add(
+        RawMilkMovement(
+            batch_id=batch.id,
+            position_id=position.id,
+            direction="out",
+            reference=f"wastage:{row.id}",
+            quantity=quantity,
+            unit=unit.code if unit else "EA",
+        )
+    )
     record(actor, "inventory.wastage.record", "stock_wastage", row.id)
     db.session.commit()
     return response({"id": str(row.id), "quantity": str(quantity), "kind": kind}, 201)
@@ -820,11 +831,28 @@ def approve_adjustment(_session, actor, id):
     )
     if position.version != adjustment.position_version:
         abort(409, description="Stock position changed")
+    if adjustment.counted < position.reserved:
+        abort(409, description="Counted stock is below reserved stock")
     location = db.session.get(StorageLocation, position.location_id)
     warehouse = db.session.get(Warehouse, location.warehouse_id)
     require_warehouse(actor, warehouse.id, "approve")
+    delta = adjustment.counted - position.on_hand
     position.on_hand = adjustment.counted
     adjustment.approved_by = actor.id
+    if delta:
+        batch = db.session.get(SourceBatch, position.batch_id)
+        item = db.session.get(StockItem, batch.item_id) if batch.item_id else None
+        unit = db.session.get(StockUnit, item.unit_id) if item else None
+        db.session.add(
+            RawMilkMovement(
+                batch_id=batch.id,
+                position_id=position.id,
+                direction="in" if delta > 0 else "out",
+                reference=f"adjustment:{adjustment.id}",
+                quantity=abs(delta),
+                unit=unit.code if unit else "EA",
+            )
+        )
     record(actor, "inventory.adjustment.approve", "stock_adjustment", adjustment.id)
     db.session.commit()
     return response({"id": str(adjustment.id), "status": "approved"}, entity=adjustment)
@@ -927,16 +955,27 @@ def supplier_state(_session, actor, id):
     if status == "active" and supplier.status == "pending":
         abort(409)
     supplier.status = status
-    if "bank_reference" in values:
-        supplier.bank_reference = text_value(values["bank_reference"], 160)
-    if "bank_details" in values:
-        details = values["bank_details"]
-        if not isinstance(details, dict):
-            abort(422)
-        import json
-        encoded = json.dumps(details, sort_keys=True, separators=(",", ":")).encode()
+    if "bank_details" in values and not isinstance(values["bank_details"], dict):
+        abort(422)
+    if "bank_reference" in values or "bank_details" in values or supplier.bank_reference:
         cipher = Fernet(current_app.config["AUTH_TOTP_KEY"].encode("ascii"))
+        bank_data = {}
+        if supplier.bank_ciphertext:
+            previous = json.loads(cipher.decrypt(supplier.bank_ciphertext.encode("ascii")))
+            bank_data = (
+                previous
+                if "bank_details" in previous or "bank_reference" in previous
+                else {"bank_details": previous}
+            )
+        if supplier.bank_reference:
+            bank_data.setdefault("bank_reference", supplier.bank_reference)
+        if "bank_reference" in values:
+            bank_data["bank_reference"] = text_value(values["bank_reference"], 160)
+        if "bank_details" in values:
+            bank_data["bank_details"] = values["bank_details"]
+        encoded = json.dumps(bank_data, sort_keys=True, separators=(",", ":")).encode()
         supplier.bank_ciphertext = cipher.encrypt(encoded).decode("ascii")
+        supplier.bank_reference = None
     record(actor, "supplier.state.update", "supplier", supplier.id)
     db.session.commit()
     result = {
@@ -945,8 +984,6 @@ def supplier_state(_session, actor, id):
         "name": supplier.name,
         "status": supplier.status,
     }
-    if supplier.bank_reference:
-        result["bank_reference"] = supplier.bank_reference
     return response(result, entity=supplier)
 
 
@@ -1203,9 +1240,10 @@ def receipt_create(_session, actor):
         expires = date.fromisoformat(values["expires_on"]) if values.get("expires_on") else None
     except (TypeError, ValueError):
         abort(422)
+    requisition = db.session.get(PurchaseRequest, order.requisition_id)
     batch = SourceBatch(
         collection_id=None,
-        item_id=request.item_id,
+        item_id=requisition.item_id,
         supplier_id=quote.supplier_id,
         lot_code=text_value(values["lot_code"], 80),
         expires_on=expires,
@@ -1245,7 +1283,7 @@ def receipt_create(_session, actor):
             db.session.flush()
         else:
             position.on_hand += accepted
-        item = db.session.get(StockItem, request.item_id)
+        item = db.session.get(StockItem, requisition.item_id)
         unit = db.session.get(StockUnit, item.unit_id)
         db.session.add(RawMilkMovement(
             batch_id=batch.id,
@@ -1282,7 +1320,6 @@ def invoice_create(_session, actor):
     if not receipt or not supplier or supplier.organization_id != actor.organization_id:
         abort(404)
     order = db.session.get(PurchaseOrder, receipt.order_id)
-    request = db.session.get(PurchaseRequest, order.requisition_id)
     quote = db.session.get(SupplierQuotation, order.quotation_id)
     if quote.supplier_id != supplier.id:
         abort(409, description="Supplier does not match the purchase order")
@@ -1304,6 +1341,7 @@ def invoice_create(_session, actor):
         abort(409)
     payable = SupplierPayable(invoice_id=invoice.id, amount=amount)
     db.session.add(payable)
+    db.session.flush()
     db.session.add(SupplyOutbox(
         organization_id=actor.organization_id,
         event_type="procurement.synthetic_payable",

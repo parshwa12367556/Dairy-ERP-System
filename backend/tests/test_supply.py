@@ -24,6 +24,8 @@ def test_supply_routes_register_with_development_gate():
     assert "/api/v1/suppliers" in rules
     assert "/api/v1/procurement/receipts" in rules
     assert "/api/v1/transport/trips/<uuid:id>/dispatch" in rules
+    assert "/api/v1/inventory/issues" in rules
+    assert "/api/v1/procurement/returns/<uuid:id>/approve" in rules
 
 
 def test_supply_decimal_values_are_exact_and_positive_only():

@@ -2,7 +2,15 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.model import Entity, Versioned
@@ -16,7 +24,9 @@ class OrganizationRecord(Entity):
 class TransportVehicle(OrganizationRecord, Versioned, db.Model):
     __tablename__ = "transport_vehicles"
     __table_args__ = (
-        UniqueConstraint("organization_id", "registration"),
+        UniqueConstraint(
+            "organization_id", "registration", name="uq_transport_vehicles_org_registration"
+        ),
         CheckConstraint("capacity >= 0", name="vehicle_capacity"),
         CheckConstraint("status IN ('active','maintenance','inactive')", name="vehicle_status"),
     )
@@ -27,7 +37,11 @@ class TransportVehicle(OrganizationRecord, Versioned, db.Model):
 
 class TransportDriver(OrganizationRecord, db.Model):
     __tablename__ = "transport_drivers"
-    __table_args__ = (UniqueConstraint("organization_id", "license_number"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "license_number", name="uq_transport_drivers_org_license"
+        ),
+    )
     name: Mapped[str] = mapped_column(String(160))
     phone: Mapped[str] = mapped_column(String(24))
     license_number: Mapped[str] = mapped_column(String(40))
@@ -36,7 +50,9 @@ class TransportDriver(OrganizationRecord, db.Model):
 
 class TransportRoute(OrganizationRecord, db.Model):
     __tablename__ = "transport_routes"
-    __table_args__ = (UniqueConstraint("organization_id", "code"),)
+    __table_args__ = (
+        UniqueConstraint("organization_id", "code", name="uq_transport_routes_org_code"),
+    )
     code: Mapped[str] = mapped_column(String(32))
     name: Mapped[str] = mapped_column(String(160))
     origin_facility_id: Mapped[UUID] = mapped_column(ForeignKey("facilities.id"))
@@ -46,7 +62,7 @@ class TransportRoute(OrganizationRecord, db.Model):
 class TransportTrip(OrganizationRecord, Versioned, db.Model):
     __tablename__ = "transport_trips"
     __table_args__ = (
-        UniqueConstraint("organization_id", "reference"),
+        UniqueConstraint("organization_id", "reference", name="uq_transport_trips_org_reference"),
         CheckConstraint(
             "loaded_quantity >= 0 AND received_quantity >= 0 AND discrepancy_quantity >= 0",
             name="trip_quantities",
@@ -67,7 +83,7 @@ class TransportTrip(OrganizationRecord, Versioned, db.Model):
     received_quantity: Mapped[Decimal] = mapped_column(Numeric(19, 6), server_default=text("0"))
     discrepancy_quantity: Mapped[Decimal] = mapped_column(Numeric(19, 6), server_default=text("0"))
     status: Mapped[str] = mapped_column(String(12), server_default=text("'scheduled'"))
-    departed_at: Mapped[datetime | None]
-    arrived_at: Mapped[datetime | None]
+    departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    arrived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fuel_expense_reference: Mapped[str | None] = mapped_column(String(80))
     maintenance_reference: Mapped[str | None] = mapped_column(String(80))
