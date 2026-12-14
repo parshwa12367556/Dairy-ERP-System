@@ -50,13 +50,13 @@ def owned(model, id, actor, lock=False):
     return row
 
 
-def page(query, model):
+def page(query, model, *, lookahead=False):
     limit = request.args.get("limit", "50")
     if not limit.isdecimal() or len(limit) > 3 or not 1 <= int(limit) <= 100:
         abort(422)
     if cursor := request.args.get("after"):
         query = query.where(model.id > typed_id(cursor))
-    return db.session.scalars(query.order_by(model.id).limit(int(limit))).all()
+    return db.session.scalars(query.order_by(model.id).limit(int(limit) + int(lookahead))).all()
 
 
 def idempotent(namespace):

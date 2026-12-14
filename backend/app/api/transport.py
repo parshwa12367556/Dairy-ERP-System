@@ -387,7 +387,8 @@ def trip_receive(_session, actor, id):
     trip.discrepancy_quantity = loss
     trip.status = "received"
     trip.arrived_at = now()
-    db.session.add(RawMilkMovement(
+    if received > 0:
+        db.session.add(RawMilkMovement(
         batch_id=trip.source_batch_id,
         position_id=position.id,
         direction="in",
@@ -396,7 +397,11 @@ def trip_receive(_session, actor, id):
         unit="L",
     ))
     record(actor, "transport.trip.receive", "transport_trip", trip.id)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        abort(409, description="Destination stock rejected this receipt")
     return response({
         "id": str(trip.id),
         "status": trip.status,

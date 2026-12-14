@@ -191,13 +191,23 @@ class PurchaseInvoice(Entity, db.Model):
 
 class SupplierPayable(Entity, db.Model):
     __tablename__ = "supplier_payables"
+    __table_args__ = (
+        UniqueConstraint("invoice_id"),
+        CheckConstraint(
+            "amount >= 0 AND paid_amount >= 0 AND paid_amount <= amount",
+            name="supplier_payable_amount",
+        ),
+    )
     invoice_id: Mapped[UUID] = mapped_column(ForeignKey("purchase_invoices.id"), unique=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    paid_amount: Mapped[Decimal] = mapped_column(
+        Numeric(19, 4), server_default=text("0")
+    )
 
 
 class SupplyOutbox(OrganizationRecord, db.Model):
     __tablename__ = "supply_outbox_events"
-    __table_args__ = (UniqueConstraint("event_type", "resource_id"),)
+    __table_args__ = (UniqueConstraint("event_type", "resource_id"), {"implicit_returning": False})
     event_type: Mapped[str] = mapped_column(String(60))
     resource_id: Mapped[UUID]
     payload: Mapped[dict] = mapped_column(JSONB)

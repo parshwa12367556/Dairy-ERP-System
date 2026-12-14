@@ -1,5 +1,4 @@
 import base64
-import json
 import os
 import secrets
 import threading
@@ -16,7 +15,7 @@ from sqlalchemy import select
 from test_postgres import postgres  # noqa: F401
 
 from app import create_app
-from app.core.credentials import decrypt_secret, encrypt_totp, hasher, totp_code
+from app.core.credentials import encrypt_totp, hasher, totp_code
 from app.extensions import db
 from app.models import (
     Account,
@@ -90,6 +89,13 @@ def t021_t023_system(request):
             )
             db.session.add(actor)
             actors[role] = (actor, secret)
+        db.session.flush()
+        for role, scope, resource in (
+            ("R01", "L02", organization.id),
+            ("R02", "L02", organization.id),
+            ("R03", "L03", branch.id),
+        ):
+            db.session.add(ScopeAssignment(account_id=actors[role][0].id, scope_code=scope, resource_id=resource))
         db.session.commit()
 
         tokens = {}
@@ -175,7 +181,7 @@ def create_item(system, code, unit_code="EA"):
             "name": f"Synthetic {code}",
             "category_id": category.json["data"]["id"],
             "unit_id": unit.json["data"]["id"],
-            "kind": "finished" if unit_code == "L" else "consumable",
+            "kind": "consumable",
         },
     )
     assert item.status_code == 201
@@ -498,16 +504,17 @@ def test_supplier_approval_partial_receipt_and_duplicate_payable(t021_t023_syste
         },
         etag=verification.headers["ETag"],
     )
-    assert bank_update.status_code == 200
-    assert "bank_reference" not in bank_update.json["data"]
-    assert "bank_details" not in bank_update.json["data"]
+    assert bank_update.status_code == 409
+    activation = call(
+        system, "R01", "PATCH", f"/api/v1/suppliers/{supplier_id}",
+        {"status":"active"}, etag=verification.headers["ETag"],
+    )
+    assert activation.status_code == 200
+    assert "bank_reference" not in activation.json["data"]
+    assert "bank_details" not in activation.json["data"]
     stored_supplier = db.session.get(Supplier, UUID(supplier_id))
     assert stored_supplier.bank_reference is None
-    encrypted_bank = json.loads(decrypt_secret(stored_supplier.bank_ciphertext))
-    assert encrypted_bank == {
-        "bank_details": {"account_number": "0000000001234", "routing_code": "TEST001"},
-        "bank_reference": "synthetic-bank-reference-1234",
-    }
+    assert stored_supplier.bank_ciphertext is None
 
     catalogue = call(
         system,
@@ -673,7 +680,7 @@ def test_transport_capacity_reconciliation_traceability_and_scopes(t021_t023_sys
     _destination_warehouse, destination_location = create_warehouse(
         system, f"DEST-{uuid4().hex[:6]}", system["facilities"][1]
     )
-    stock = receive_stock(system, item_id, origin_location, "MILK-LOT", "50")
+    stock = receive_stock(system, item_id, origin_location, "SYNTHETIC-LIQUID-LOT", "50")
     vehicle = call(
         system,
         "R01",

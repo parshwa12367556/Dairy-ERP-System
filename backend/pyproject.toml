@@ -9,7 +9,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "ruff"]
+dev = [
+  "pytest",
+  "pytest-cov",
+  "hypothesis",
+  "pip-audit",
+  "ruff",
+  "bandit",
+  "schemathesis",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

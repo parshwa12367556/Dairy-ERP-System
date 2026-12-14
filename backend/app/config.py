@@ -17,6 +17,13 @@ def settings(overrides=None):
         "AUTH_DEV_SIMULATOR": os.getenv("AUTH_DEV_SIMULATOR", "0") == "1",
         "FINANCE_DEV_ENABLED": os.getenv("FINANCE_DEV_ENABLED", "0") == "1",
         "MILK_DEV_ENABLED": os.getenv("MILK_DEV_ENABLED", "0") == "1",
+        "AMCS_MANUAL_FALLBACK": os.getenv("AMCS_MANUAL_FALLBACK", "0") == "1",
+        "OFFLINE_DEV_ENABLED": os.getenv("OFFLINE_DEV_ENABLED", "0") == "1",
+        "DISTRIBUTION_DEV_ENABLED": os.getenv("DISTRIBUTION_DEV_ENABLED", "0") == "1",
+        "DISTRIBUTION_DEV_POSTING": os.getenv("DISTRIBUTION_DEV_POSTING", "0") == "1",
+        "ENTERPRISE_DEV_ENABLED": os.getenv("ENTERPRISE_DEV_ENABLED", "0") == "1",
+        "MANUFACTURING_DEV_ENABLED": os.getenv("MANUFACTURING_DEV_ENABLED", "0") == "1",
+        "AMCS_DEV_ENABLED": os.getenv("AMCS_DEV_ENABLED", "0") == "1",
         "SUPPLY_DEV_ENABLED": os.getenv("SUPPLY_DEV_ENABLED", "0") == "1",
         "AUTH_ENABLED": os.getenv("AUTH_ENABLED", "0") == "1",
         "AUTH_TOTP_KEY": os.getenv("AUTH_TOTP_KEY"),
@@ -60,6 +67,24 @@ def settings(overrides=None):
         config.update(
             SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax"
         )
+    if config["OFFLINE_DEV_ENABLED"] and (env == "production" or not config["MILK_DEV_ENABLED"]):
+        raise ValueError("Offline replay requires development milk workflows")
+    if config["DISTRIBUTION_DEV_ENABLED"] and (
+        env == "production" or not config["MANUFACTURING_DEV_ENABLED"]
+    ):
+        raise ValueError("Synthetic distribution requires development manufacturing")
+    if config["DISTRIBUTION_DEV_POSTING"] and not config["DISTRIBUTION_DEV_ENABLED"]:
+        raise ValueError("Synthetic sales posting requires development distribution")
+    if config["ENTERPRISE_DEV_ENABLED"] and (
+        env == "production" or not config["AUTH_ENABLED"] or not config["SUPPLY_DEV_ENABLED"]
+    ):
+        raise ValueError("Synthetic enterprise workflows require development authentication and supply")
+    if config["MANUFACTURING_DEV_ENABLED"] and (
+        env == "production" or not config["MILK_DEV_ENABLED"] or not config["SUPPLY_DEV_ENABLED"]
+    ):
+        raise ValueError("Synthetic manufacturing requires development milk and supply workflows")
+    if config["AMCS_DEV_ENABLED"] and (env == "production" or not config["MILK_DEV_ENABLED"]):
+        raise ValueError("Simulated AMCS requires development milk workflows")
     if config["SUPPLY_DEV_ENABLED"] and (env == "production" or not config["AUTH_ENABLED"]):
         raise ValueError("Synthetic supply workflows require development authentication")
     if config["FINANCE_DEV_ENABLED"] and (env == "production" or not config["MILK_DEV_ENABLED"]):

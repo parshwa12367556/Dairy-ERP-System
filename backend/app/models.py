@@ -1,4 +1,10 @@
-from app.modules import supply  # noqa: F401
+from app.modules import (
+    distribution,  # noqa: F401
+    enterprise,  # noqa: F401
+    manufacturing,  # noqa: F401  # noqa: F401
+    offline,  # noqa: F401
+    supply,  # noqa: F401
+)
 from app.modules.access import PermissionSnapshot, ScopeAssignment
 from app.modules.auth import (
     Account,

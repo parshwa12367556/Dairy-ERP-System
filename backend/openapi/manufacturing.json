@@ -1,0 +1,2270 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Shree Milk Bank synthetic manufacturing",
+    "version": "0014"
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/bmc/policies": {
+      "post": {
+        "operationId": "bmc_policy_create",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Policy create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "facility_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "minimum": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "maximum": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  }
+                },
+                "required": [
+                  "facility_id",
+                  "minimum",
+                  "maximum"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/tanks": {
+      "post": {
+        "operationId": "bmc_register",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Register",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "location_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "policy_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "capacity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "milk": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "location_id",
+                  "policy_id",
+                  "code",
+                  "capacity",
+                  "unit",
+                  "milk"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/tanks/{id}": {
+      "get": {
+        "operationId": "bmc_read",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "bmc_configuration",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Configuration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "policy_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/tanks/{id}/{kind}": {
+      "get": {
+        "operationId": "bmc_history",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "History",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/tanks/{id}/activities": {
+      "post": {
+        "operationId": "bmc_activity",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reference",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/tanks/{id}/receipts": {
+      "post": {
+        "operationId": "bmc_receive",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Receive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "200": {
+            "$ref": "#/components/responses/Result"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reference": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "trip_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "intake_movement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "reference",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/tanks/{id}/temperatures": {
+      "post": {
+        "operationId": "bmc_temperature",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Temperature",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "measured_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "amcs_measurement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bmc/transfers": {
+      "post": {
+        "operationId": "bmc_transfer",
+        "tags": [
+          "bmc"
+        ],
+        "summary": "Transfer",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "200": {
+            "$ref": "#/components/responses/Result"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "destination_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "position_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "reference": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source_id",
+                  "destination_id",
+                  "position_id",
+                  "quantity",
+                  "reference"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders": {
+      "post": {
+        "operationId": "packaging_create_order",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Create order",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipe_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "destination_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "planned_date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  }
+                },
+                "required": [
+                  "recipe_id",
+                  "destination_id",
+                  "reference",
+                  "planned_date",
+                  "quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "packaging_orders",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Orders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}": {
+      "get": {
+        "operationId": "packaging_order_detail",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Order detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/approve": {
+      "post": {
+        "operationId": "packaging_order_approve",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Order approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/complete": {
+      "post": {
+        "operationId": "packaging_complete",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Complete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/reserve": {
+      "post": {
+        "operationId": "packaging_reserve",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Reserve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allocations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "position_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "position_id",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "allocations"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/review": {
+      "post": {
+        "operationId": "packaging_review",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/stages": {
+      "post": {
+        "operationId": "packaging_stage",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Stage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "seconds": {
+                    "type": "integer"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "amcs_measurement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reference",
+                  "seconds",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/start": {
+      "post": {
+        "operationId": "packaging_start",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/packaging/orders/{id}/submit": {
+      "post": {
+        "operationId": "packaging_submit",
+        "tags": [
+          "packaging"
+        ],
+        "summary": "Submit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lot_code": {
+                    "type": "string"
+                  },
+                  "output_quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "loss_quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "manufactured_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "expires_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "package_amount": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "package_count": {
+                    "type": "integer"
+                  },
+                  "label_reference": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "lot_code",
+                  "output_quantity",
+                  "loss_quantity",
+                  "manufactured_on",
+                  "expires_on",
+                  "package_amount",
+                  "package_count",
+                  "label_reference"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/processing/lines": {
+      "post": {
+        "operationId": "processing_line_create",
+        "tags": [
+          "processing"
+        ],
+        "summary": "Line create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "facility_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "facility_id",
+                  "code",
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/processing/quality-authorities": {
+      "post": {
+        "operationId": "processing_grant_quality",
+        "tags": [
+          "processing"
+        ],
+        "summary": "Grant quality",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "facility_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "laboratory_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "account_id",
+                  "facility_id",
+                  "laboratory_id",
+                  "action",
+                  "evidence",
+                  "expires_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders": {
+      "post": {
+        "operationId": "production_create_order",
+        "tags": [
+          "production"
+        ],
+        "summary": "Create order",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipe_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "destination_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "planned_date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  }
+                },
+                "required": [
+                  "recipe_id",
+                  "destination_id",
+                  "reference",
+                  "planned_date",
+                  "quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "production_orders",
+        "tags": [
+          "production"
+        ],
+        "summary": "Orders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}": {
+      "get": {
+        "operationId": "production_order_detail",
+        "tags": [
+          "production"
+        ],
+        "summary": "Order detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/approve": {
+      "post": {
+        "operationId": "production_order_approve",
+        "tags": [
+          "production"
+        ],
+        "summary": "Order approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/complete": {
+      "post": {
+        "operationId": "production_complete",
+        "tags": [
+          "production"
+        ],
+        "summary": "Complete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/reserve": {
+      "post": {
+        "operationId": "production_reserve",
+        "tags": [
+          "production"
+        ],
+        "summary": "Reserve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allocations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "position_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "position_id",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "allocations"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/review": {
+      "post": {
+        "operationId": "production_review",
+        "tags": [
+          "production"
+        ],
+        "summary": "Review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/stages": {
+      "post": {
+        "operationId": "production_stage",
+        "tags": [
+          "production"
+        ],
+        "summary": "Stage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "seconds": {
+                    "type": "integer"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "amcs_measurement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reference",
+                  "seconds",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/start": {
+      "post": {
+        "operationId": "production_start",
+        "tags": [
+          "production"
+        ],
+        "summary": "Start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/production/orders/{id}/submit": {
+      "post": {
+        "operationId": "production_submit",
+        "tags": [
+          "production"
+        ],
+        "summary": "Submit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lot_code": {
+                    "type": "string"
+                  },
+                  "output_quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "loss_quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "manufactured_on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "expires_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "lot_code",
+                  "output_quantity",
+                  "loss_quantity",
+                  "manufactured_on",
+                  "expires_on"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recalls": {
+      "post": {
+        "operationId": "recalls_initiate",
+        "tags": [
+          "recalls"
+        ],
+        "summary": "Initiate",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "batch_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "batch_id",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recalls/{id}": {
+      "get": {
+        "operationId": "recalls_detail",
+        "tags": [
+          "recalls"
+        ],
+        "summary": "Detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/recalls/{id}/close": {
+      "post": {
+        "operationId": "recalls_close",
+        "tags": [
+          "recalls"
+        ],
+        "summary": "Close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recalls/{id}/reconcile": {
+      "post": {
+        "operationId": "recalls_reconcile",
+        "tags": [
+          "recalls"
+        ],
+        "summary": "Reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "affected_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "recovered": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "affected_id",
+                  "recovered",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes": {
+      "post": {
+        "operationId": "recipes_create_recipe",
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Create recipe",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "line_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "product_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "ingredients": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "material": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "material",
+                        "unit",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "output_quantity": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]{1,12}(\\.[0-9]{1,6})?$"
+                  },
+                  "effective_on": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "line_id",
+                  "product_id",
+                  "code",
+                  "revision",
+                  "ingredients",
+                  "output_quantity",
+                  "effective_on"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/{id}": {
+      "get": {
+        "operationId": "recipes_recipe_detail",
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Recipe detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    },
+    "/api/v1/recipes/{id}/approve": {
+      "post": {
+        "operationId": "recipes_approve_recipe",
+        "tags": [
+          "recipes"
+        ],
+        "summary": "Approve recipe",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          },
+          "412": {
+            "description": "Stale record version"
+          }
+        }
+      }
+    },
+    "/api/v1/traceability/batches/{id}/{direction}": {
+      "get": {
+        "operationId": "traceability_trace",
+        "tags": [
+          "traceability"
+        ],
+        "summary": "Trace",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Result"
+          },
+          "403": {
+            "description": "Missing action grant or resource scope"
+          },
+          "409": {
+            "description": "Conflict, insufficient stock, or failed lifecycle guard"
+          },
+          "422": {
+            "description": "Invalid input or quantity reconciliation"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "responses": {
+      "Result": {
+        "description": "Scoped ERP response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "data",
+                "request_id"
+              ],
+              "properties": {
+                "data": {},
+                "request_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

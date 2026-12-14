@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import ClassVar
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, text
@@ -80,6 +81,7 @@ class AuthThrottle(db.Model):
 
 class SecurityAudit(Entity, db.Model):
     __tablename__ = "security_audit"
+    __table_args__: ClassVar[dict[str, bool]] = {"implicit_returning": False}
 
     actor_id: Mapped[UUID] = mapped_column(
         ForeignKey("auth_accounts.id", ondelete="RESTRICT"), index=True

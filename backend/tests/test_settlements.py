@@ -53,7 +53,7 @@ def genuine_login(ctx, account, secret, *, fresh=True):
         "organization_id": str(account.organization_id),
         "login_id": account.login_id,
         "password": PASSWORD,
-        "totp": totp_code(secret, step),
+        "totp": totp_code(secret, step - 1),
     }
     client = ctx.app.test_client()
     logged = client.post("/api/v1/auth/login", json=data)
@@ -62,7 +62,7 @@ def genuine_login(ctx, account, secret, *, fresh=True):
     if fresh:
         refreshed = client.post(
             "/api/v1/auth/reauthenticate",
-            json={"password": PASSWORD, "totp": totp_code(secret, step + 1)},
+            json={"password": PASSWORD, "totp": totp_code(secret, step)},
             headers=headers,
         )
         assert refreshed.status_code == 200, refreshed.json

@@ -1,5 +1,5 @@
 from flask import abort
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.settlement_policy import business_today
 from app.extensions import db
@@ -9,6 +9,17 @@ from app.modules.intake_ledger import JournalEntry
 
 def add_journal(entry):
     """Use the existing journal, with the two persisted legs kept in the same transaction."""
+    if entry.debit != entry.credit or entry.debit < 0:
+        abort(422, description="Journal debits and credits must balance")
+    if entry.organization_id and entry.period_id:
+        period = db.session.scalar(
+            select(AccountingPeriod).where(
+                AccountingPeriod.id == entry.period_id,
+                AccountingPeriod.organization_id == entry.organization_id,
+            ).with_for_update()
+        )
+        if not period or period.closed:
+            abort(409, description="Posting is prohibited in a closed or invalid accounting period")
     db.session.add(entry)
     db.session.flush()
     db.session.add_all(
@@ -71,4 +82,28 @@ def payment_journal(payment, settlement):
             debit=payment.amount,
             credit=payment.amount,
         )
+    )
+
+
+
+def invoice_allocated_amount(invoice_id):
+    from app.modules.enterprise import ReceivableAllocation
+
+    return (
+        select(func.coalesce(func.sum(ReceivableAllocation.amount), 0))
+        .where(ReceivableAllocation.invoice_id == invoice_id)
+        .scalar_subquery()
+    )
+
+
+def customer_allocated_amount(customer_id):
+    from app.modules.distribution import SalesInvoice, SalesOrder
+    from app.modules.enterprise import ReceivableAllocation
+
+    return (
+        select(func.coalesce(func.sum(ReceivableAllocation.amount), 0))
+        .join(SalesInvoice)
+        .join(SalesOrder)
+        .where(SalesOrder.customer_id == customer_id)
+        .scalar_subquery()
     )

@@ -62,6 +62,7 @@ def seed():
         ("accountant", "R06", "L02", org.id, True),
         ("first", "R02", "L02", org.id, True),
         ("second", "R02", "L02", org.id, True),
+        ("reverse", "R02", "L02", org.id, True),
     )
     for login, role, scope, target, mfa in users:
         password = secrets.token_urlsafe(26)
@@ -114,7 +115,7 @@ def seed():
                     cow=True,
                 )
             )
-        if login in {"first", "second"}:
+        if login in {"first", "second", "reverse"}:
             db.session.add(SettlementDutyGrant(account_id=account.id, duty=login))
         fixture[login] = {"id": str(account.id), "password": password, "secret": secret}
     other_farmer = Farmer(

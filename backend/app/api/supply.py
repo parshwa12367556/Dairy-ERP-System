@@ -1,18 +1,22 @@
-import json
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
-from cryptography.fernet import Fernet
 from flask import Blueprint, abort, current_app, g, jsonify
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.directory_validation import body, precondition, text_value, typed_id
+from app.api.supply_common import synthetic
 from app.core.auth_lifecycle import audit, authenticated
 from app.extensions import db
 from app.modules.access import ScopeAssignment
+from app.modules.branches import Branch
+from app.modules.chilling import Facility
+from app.modules.distribution import SalesAllocation
 from app.modules.intake_ledger import RawMilkMovement, SourceBatch
+from app.modules.manufacturing import ProductionInput
 from app.modules.supply import (
     GoodsReceipt,
     ItemCategory,
@@ -48,7 +52,7 @@ def response(data, code=200, entity=None):
 
 
 def decimal_value(value, *, positive=False):
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not re.fullmatch(r"-?\d{1,13}(\.\d{1,6})?", value):
         abort(422)
     try:
         amount = Decimal(value)
@@ -73,9 +77,29 @@ def assigned(actor, scope, resource_id):
 
 
 def require_module(actor, module, category):
+    synthetic(actor)
+    if actor.role_code == "R01" and not assigned(actor, "L02", actor.organization_id):
+        abort(403)
     grants = current_app.extensions["access_policy"].grants
     if category not in grants.get((actor.role_code, module), ()):
         abort(403)
+
+
+def require_procurement_branch(actor, branch_id):
+    branch = db.session.get(Branch, branch_id)
+    if branch is None or branch.organization_id != actor.organization_id:
+        abort(404)
+    scope, key = ("L03", branch.id) if actor.role_code == "R03" else ("L02", branch.organization_id)
+    if not assigned(actor, scope, key):
+        abort(403)
+    return branch
+
+
+def require_receipt_scope(actor, receipt):
+    order = db.session.get(PurchaseOrder, receipt.order_id)
+    requisition = db.session.get(PurchaseRequest, order.requisition_id)
+    require_procurement_branch(actor, requisition.branch_id)
+    return order
 
 
 def require_warehouse(actor, warehouse_id, category="read"):
@@ -119,12 +143,14 @@ def inventory_root(_session, actor):
         .where(
             or_(
                 actor.role_code == "R01",
-                select(ScopeAssignment.id).where(
+                select(ScopeAssignment.id)
+                .where(
                     ScopeAssignment.account_id == actor.id,
                     ScopeAssignment.scope_code == "L12",
                     ScopeAssignment.resource_id == Warehouse.id,
                     ScopeAssignment.revoked_at.is_(None),
-                ).exists(),
+                )
+                .exists(),
             )
         )
         .limit(100)
@@ -164,19 +190,21 @@ def items(_session, actor):
     rows = db.session.scalars(
         select(StockItem).where(StockItem.organization_id == actor.organization_id).limit(100)
     )
-    return response([
-        {
-            "id": str(row.id),
-            "code": row.code,
-            "name": row.name,
-            "category_id": str(row.category_id),
-            "unit_id": str(row.unit_id),
-            "kind": row.kind,
-            "minimum": str(row.minimum),
-            "version": row.version,
-        }
-        for row in rows
-    ])
+    return response(
+        [
+            {
+                "id": str(row.id),
+                "code": row.code,
+                "name": row.name,
+                "category_id": str(row.category_id),
+                "unit_id": str(row.unit_id),
+                "kind": row.kind,
+                "minimum": str(row.minimum),
+                "version": row.version,
+            }
+            for row in rows
+        ]
+    )
 
 
 @inventory.post("/items")
@@ -194,7 +222,12 @@ def create_item(_session, actor):
         abort(422)
     category = db.session.get(ItemCategory, typed_id(values["category_id"]))
     unit = db.session.get(StockUnit, typed_id(values["unit_id"]))
-    if not category or not unit or category.organization_id != actor.organization_id or unit.organization_id != actor.organization_id:
+    if (
+        not category
+        or not unit
+        or category.organization_id != actor.organization_id
+        or unit.organization_id != actor.organization_id
+    ):
         abort(404)
     item = StockItem(
         organization_id=actor.organization_id,
@@ -221,11 +254,15 @@ def create_item(_session, actor):
 def create_warehouse(_session, actor):
     require_module(actor, "M09", "create")
     values = body({"code", "name", "facility_id"}, {"code", "name", "facility_id"})
+    facility = db.session.get(Facility, typed_id(values["facility_id"]))
+    branch = db.session.get(Branch, facility.branch_id) if facility else None
+    if not branch or branch.organization_id != actor.organization_id or not facility.active:
+        abort(404)
     warehouse = Warehouse(
         organization_id=actor.organization_id,
         code=text_value(values["code"], 32),
         name=text_value(values["name"], 160),
-        facility_id=typed_id(values["facility_id"]),
+        facility_id=facility.id,
     )
     db.session.add(warehouse)
     try:
@@ -235,7 +272,9 @@ def create_warehouse(_session, actor):
         abort(409)
     record(actor, "inventory.warehouse.create", "warehouse", warehouse.id)
     db.session.commit()
-    return response({"id": str(warehouse.id), "code": warehouse.code, "name": warehouse.name}, 201, warehouse)
+    return response(
+        {"id": str(warehouse.id), "code": warehouse.code, "name": warehouse.name}, 201, warehouse
+    )
 
 
 @inventory.post("/<uuid:warehouse_id>/locations")
@@ -263,7 +302,9 @@ def create_location(_session, actor, warehouse_id):
 @authenticated()
 def category_list(_session, actor):
     require_module(actor, "M09", "read")
-    rows = db.session.scalars(select(ItemCategory).where(ItemCategory.organization_id == actor.organization_id).limit(100))
+    rows = db.session.scalars(
+        select(ItemCategory).where(ItemCategory.organization_id == actor.organization_id).limit(100)
+    )
     return response([{"id": str(row.id), "code": row.code, "name": row.name} for row in rows])
 
 
@@ -288,7 +329,9 @@ def category_create(_session, actor):
 @authenticated()
 def unit_list(_session, actor):
     require_module(actor, "M09", "read")
-    rows = db.session.scalars(select(StockUnit).where(StockUnit.organization_id == actor.organization_id).limit(100))
+    rows = db.session.scalars(
+        select(StockUnit).where(StockUnit.organization_id == actor.organization_id).limit(100)
+    )
     return response([{"id": str(row.id), "code": row.code, "name": row.name} for row in rows])
 
 
@@ -314,7 +357,15 @@ def unit_create(_session, actor):
 def receive(_session, actor):
     require_module(actor, "M09", "create")
     values = body(
-        {"location_id", "item_id", "lot_code", "quantity", "manufactured_on", "expires_on", "supplier_id"},
+        {
+            "location_id",
+            "item_id",
+            "lot_code",
+            "quantity",
+            "manufactured_on",
+            "expires_on",
+            "supplier_id",
+        },
         {"location_id", "item_id", "lot_code", "quantity"},
     )
     location = db.session.get(StorageLocation, typed_id(values["location_id"]))
@@ -327,7 +378,9 @@ def receive(_session, actor):
         abort(404)
     quantity = decimal_value(values["quantity"], positive=True)
     try:
-        manufactured = date.fromisoformat(values["manufactured_on"]) if "manufactured_on" in values else None
+        manufactured = (
+            date.fromisoformat(values["manufactured_on"]) if "manufactured_on" in values else None
+        )
         expires = date.fromisoformat(values["expires_on"]) if "expires_on" in values else None
     except (TypeError, ValueError):
         abort(422)
@@ -336,7 +389,11 @@ def receive(_session, actor):
     supplier_id = typed_id(values["supplier_id"]) if values.get("supplier_id") else None
     if supplier_id:
         supplier = db.session.get(Supplier, supplier_id)
-        if not supplier or supplier.organization_id != actor.organization_id or supplier.status not in {"verified", "active"}:
+        if (
+            not supplier
+            or supplier.organization_id != actor.organization_id
+            or supplier.status != "active"
+        ):
             abort(409)
     unit = db.session.get(StockUnit, item.unit_id)
     batch = SourceBatch(
@@ -346,7 +403,7 @@ def receive(_session, actor):
         lot_code=text_value(values["lot_code"], 80),
         manufactured_on=manufactured,
         expires_on=expires,
-        state="released",
+        state="held" if item.kind == "finished" else "released",
     )
     position = db.session.scalar(
         select(StockPosition).where(
@@ -390,7 +447,9 @@ def receive(_session, actor):
     db.session.add(outbox)
     record(actor, "inventory.receipt", "stock_batch", batch.id)
     db.session.commit()
-    return response({"batch_id": str(batch.id), "position_id": str(position.id), "quantity": str(quantity)}, 201)
+    return response(
+        {"batch_id": str(batch.id), "position_id": str(position.id), "quantity": str(quantity)}, 201
+    )
 
 
 @inventory.get("/alerts")
@@ -398,7 +457,9 @@ def receive(_session, actor):
 def inventory_alerts(_session, actor):
     require_module(actor, "M09", "read")
     low = []
-    for item in db.session.scalars(select(StockItem).where(StockItem.organization_id == actor.organization_id)):
+    for item in db.session.scalars(
+        select(StockItem).where(StockItem.organization_id == actor.organization_id)
+    ):
         total = db.session.scalar(
             select(func.coalesce(func.sum(StockPosition.on_hand), 0))
             .join(StorageLocation, StorageLocation.id == StockPosition.location_id)
@@ -410,13 +471,35 @@ def inventory_alerts(_session, actor):
             )
         )
         if Decimal(str(total or 0)) < item.minimum:
-            low.append({"item_id": str(item.id), "code": item.code, "name": item.name, "minimum": str(item.minimum), "balance": str(total), "type": "low_stock"})
+            low.append(
+                {
+                    "item_id": str(item.id),
+                    "code": item.code,
+                    "name": item.name,
+                    "minimum": str(item.minimum),
+                    "balance": str(total),
+                    "type": "low_stock",
+                }
+            )
     expiry = []
     today = date.today()
-    for position in db.session.scalars(select(StockPosition).join(StorageLocation).join(Warehouse).join(SourceBatch)):
+    for position in db.session.scalars(
+        select(StockPosition).join(StorageLocation).join(Warehouse).join(SourceBatch)
+    ):
         batch = db.session.get(SourceBatch, position.batch_id)
-        if batch.expires_on is not None and batch.expires_on >= today and (batch.expires_on - today).days <= 30:
-            expiry.append({"batch_id": str(batch.id), "expires_on": batch.expires_on.isoformat(), "on_hand": str(position.on_hand), "type": "expiry"})
+        if (
+            batch.expires_on is not None
+            and batch.expires_on >= today
+            and (batch.expires_on - today).days <= 30
+        ):
+            expiry.append(
+                {
+                    "batch_id": str(batch.id),
+                    "expires_on": batch.expires_on.isoformat(),
+                    "on_hand": str(position.on_hand),
+                    "type": "expiry",
+                }
+            )
     return response({"low_stock": low, "expiry": expiry})
 
 
@@ -433,27 +516,38 @@ def movement_history(_session, actor):
         .order_by(RawMilkMovement.created_at.desc())
         .limit(100)
     )
-    return response([{
-        "id": str(row.id),
-        "batch_id": str(row.batch_id),
-        "position_id": str(row.position_id) if row.position_id else None,
-        "direction": row.direction,
-        "reference": row.reference,
-        "quantity": str(row.quantity),
-        "unit": row.unit,
-        "created_at": row.created_at.isoformat(),
-    } for row in rows])
+    return response(
+        [
+            {
+                "id": str(row.id),
+                "batch_id": str(row.batch_id),
+                "position_id": str(row.position_id) if row.position_id else None,
+                "direction": row.direction,
+                "reference": row.reference,
+                "quantity": str(row.quantity),
+                "unit": row.unit,
+                "created_at": row.created_at.isoformat(),
+            }
+            for row in rows
+        ]
+    )
 
 
 @inventory.post("/wastage")
 @authenticated(fresh=True)
 def record_wastage(_session, actor):
     require_module(actor, "M09", "create")
-    values = body({"position_id", "quantity", "kind", "reason"}, {"position_id", "quantity", "kind", "reason"})
+    values = body(
+        {"position_id", "quantity", "kind", "reason"}, {"position_id", "quantity", "kind", "reason"}
+    )
     kind = values["kind"]
     if kind not in {"damage", "wastage", "expiry"}:
         abort(422)
-    position = db.session.scalar(select(StockPosition).where(StockPosition.id == typed_id(values["position_id"])).with_for_update())
+    position = db.session.scalar(
+        select(StockPosition)
+        .where(StockPosition.id == typed_id(values["position_id"]))
+        .with_for_update()
+    )
     if not position:
         abort(404)
     location = db.session.get(StorageLocation, position.location_id)
@@ -494,9 +588,7 @@ def record_wastage(_session, actor):
 @authenticated(fresh=True)
 def approve_wastage(_session, actor, id):
     require_module(actor, "M09", "approve")
-    row = db.session.scalar(
-        select(StockWastage).where(StockWastage.id == id).with_for_update()
-    )
+    row = db.session.scalar(select(StockWastage).where(StockWastage.id == id).with_for_update())
     if not row:
         abort(404)
     if row.approved_by is not None:
@@ -521,7 +613,9 @@ def reserve(_session, actor):
     require_module(actor, "M09", "create")
     values = body({"position_id", "quantity"}, {"position_id", "quantity"})
     position = db.session.scalar(
-        select(StockPosition).where(StockPosition.id == typed_id(values["position_id"])).with_for_update()
+        select(StockPosition)
+        .where(StockPosition.id == typed_id(values["position_id"]))
+        .with_for_update()
     )
     if not position:
         abort(404)
@@ -546,7 +640,11 @@ def reserve(_session, actor):
     db.session.add(reservation)
     record(actor, "inventory.reserve", "stock_reservation", reservation.id)
     db.session.commit()
-    return response({"id": str(reservation.id), "quantity": str(quantity), "status": "reserved"}, 201, reservation)
+    return response(
+        {"id": str(reservation.id), "quantity": str(quantity), "status": "reserved"},
+        201,
+        reservation,
+    )
 
 
 @inventory.post("/reservations/fefo")
@@ -597,7 +695,13 @@ def reserve_fefo(_session, actor):
     for reservation in reservations:
         record(actor, "inventory.reserve.fefo", "stock_reservation", reservation.id)
     db.session.commit()
-    return response([{"id": str(row.id), "position_id": str(row.position_id), "quantity": str(row.quantity)} for row in reservations], 201)
+    return response(
+        [
+            {"id": str(row.id), "position_id": str(row.position_id), "quantity": str(row.quantity)}
+            for row in reservations
+        ],
+        201,
+    )
 
 
 @inventory.post("/reservations/<uuid:id>/cancel")
@@ -608,7 +712,17 @@ def cancel_reservation(_session, actor, id):
     )
     if not reservation:
         abort(404)
-    position = db.session.scalar(select(StockPosition).where(StockPosition.id == reservation.position_id).with_for_update())
+    if db.session.scalar(
+        select(SalesAllocation.id).where(SalesAllocation.reservation_id == reservation.id)
+    ):
+        abort(409, description="This reservation is controlled by a sales order")
+    if db.session.scalar(
+        select(ProductionInput.id).where(ProductionInput.reservation_id == reservation.id)
+    ):
+        abort(409, description="This reservation is controlled by a production order")
+    position = db.session.scalar(
+        select(StockPosition).where(StockPosition.id == reservation.position_id).with_for_update()
+    )
     location = db.session.get(StorageLocation, position.location_id)
     warehouse = db.session.get(Warehouse, location.warehouse_id)
     require_warehouse(actor, warehouse.id, "update")
@@ -629,14 +743,28 @@ def issue_reservation(_session, actor, id):
     )
     if not reservation:
         abort(404)
-    position = db.session.scalar(select(StockPosition).where(StockPosition.id == reservation.position_id).with_for_update())
+    if db.session.scalar(
+        select(SalesAllocation.id).where(SalesAllocation.reservation_id == reservation.id)
+    ):
+        abort(409, description="This reservation is controlled by a sales order")
+    if db.session.scalar(
+        select(ProductionInput.id).where(ProductionInput.reservation_id == reservation.id)
+    ):
+        abort(409, description="This reservation is controlled by a production order")
+    position = db.session.scalar(
+        select(StockPosition).where(StockPosition.id == reservation.position_id).with_for_update()
+    )
     location = db.session.get(StorageLocation, position.location_id)
     warehouse = db.session.get(Warehouse, location.warehouse_id)
     require_warehouse(actor, warehouse.id, "update")
     batch = db.session.get(SourceBatch, position.batch_id)
     if reservation.status != "reserved":
         abort(409)
-    if batch.state != "released" or batch.expires_on is not None and batch.expires_on < date.today():
+    if (
+        batch.state != "released"
+        or batch.expires_on is not None
+        and batch.expires_on < date.today()
+    ):
         abort(409, description="Batch is held or expired")
     position.reserved -= reservation.quantity
     position.on_hand -= reservation.quantity
@@ -666,7 +794,9 @@ def direct_issue(_session, actor):
         {"position_id", "quantity", "reference"},
     )
     position = db.session.scalar(
-        select(StockPosition).where(StockPosition.id == typed_id(values["position_id"])).with_for_update()
+        select(StockPosition)
+        .where(StockPosition.id == typed_id(values["position_id"]))
+        .with_for_update()
     )
     if not position:
         abort(404)
@@ -674,7 +804,11 @@ def direct_issue(_session, actor):
     warehouse = db.session.get(Warehouse, location.warehouse_id)
     require_warehouse(actor, warehouse.id, "update")
     batch = db.session.get(SourceBatch, position.batch_id)
-    if batch.state != "released" or batch.expires_on is not None and batch.expires_on < date.today():
+    if (
+        batch.state != "released"
+        or batch.expires_on is not None
+        and batch.expires_on < date.today()
+    ):
         abort(409, description="Batch is held or expired")
     quantity = decimal_value(values["quantity"], positive=True)
     if quantity > position.on_hand - position.reserved:
@@ -693,11 +827,14 @@ def direct_issue(_session, actor):
     db.session.add(movement)
     record(actor, "inventory.issue.direct", "stock_position", position.id)
     db.session.commit()
-    return response({
-        "position_id": str(position.id),
-        "batch_id": str(batch.id),
-        "quantity": str(quantity),
-    }, 201)
+    return response(
+        {
+            "position_id": str(position.id),
+            "batch_id": str(batch.id),
+            "quantity": str(quantity),
+        },
+        201,
+    )
 
 
 @inventory.post("/transfers")
@@ -712,7 +849,9 @@ def transfer(_session, actor):
         select(StorageLocation).where(StorageLocation.id == typed_id(values["source_location_id"]))
     )
     destination = db.session.scalar(
-        select(StorageLocation).where(StorageLocation.id == typed_id(values["destination_location_id"]))
+        select(StorageLocation).where(
+            StorageLocation.id == typed_id(values["destination_location_id"])
+        )
     )
     if not source or not destination:
         abort(404)
@@ -727,18 +866,22 @@ def transfer(_session, actor):
         abort(409, description="Batch is expired")
     quantity = decimal_value(values["quantity"], positive=True)
     source_position = db.session.scalar(
-        select(StockPosition).where(
+        select(StockPosition)
+        .where(
             StockPosition.location_id == source.id,
             StockPosition.batch_id == batch.id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if not source_position or quantity > source_position.on_hand - source_position.reserved:
         abort(409, description="Insufficient eligible stock")
     destination_position = db.session.scalar(
-        select(StockPosition).where(
+        select(StockPosition)
+        .where(
             StockPosition.location_id == destination.id,
             StockPosition.batch_id == batch.id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     source_position.on_hand -= quantity
     if destination_position is None:
@@ -755,32 +898,37 @@ def transfer(_session, actor):
     reference = text_value(values["reference"], 80)
     item = db.session.get(StockItem, batch.item_id)
     unit = db.session.get(StockUnit, item.unit_id) if item else None
-    db.session.add_all([
-        RawMilkMovement(
-            batch_id=batch.id,
-            position_id=source_position.id,
-            direction="out",
-            reference=reference,
-            quantity=quantity,
-            unit=unit.code if unit else "EA",
-        ),
-        RawMilkMovement(
-            batch_id=batch.id,
-            position_id=destination_position.id,
-            direction="in",
-            reference=reference,
-            quantity=quantity,
-            unit=unit.code if unit else "EA",
-        ),
-    ])
+    db.session.add_all(
+        [
+            RawMilkMovement(
+                batch_id=batch.id,
+                position_id=source_position.id,
+                direction="out",
+                reference=reference,
+                quantity=quantity,
+                unit=unit.code if unit else "EA",
+            ),
+            RawMilkMovement(
+                batch_id=batch.id,
+                position_id=destination_position.id,
+                direction="in",
+                reference=reference,
+                quantity=quantity,
+                unit=unit.code if unit else "EA",
+            ),
+        ]
+    )
     record(actor, "inventory.transfer", "stock_batch", batch.id)
     db.session.commit()
-    return response({
-        "batch_id": str(batch.id),
-        "quantity": str(quantity),
-        "source_position_id": str(source_position.id),
-        "destination_position_id": str(destination_position.id),
-    }, 201)
+    return response(
+        {
+            "batch_id": str(batch.id),
+            "quantity": str(quantity),
+            "source_position_id": str(source_position.id),
+            "destination_position_id": str(destination_position.id),
+        },
+        201,
+    )
 
 
 @inventory.post("/adjustments")
@@ -789,7 +937,9 @@ def adjustment(_session, actor):
     require_module(actor, "M09", "create")
     values = body({"position_id", "counted", "reason"}, {"position_id", "counted", "reason"})
     position = db.session.scalar(
-        select(StockPosition).where(StockPosition.id == typed_id(values["position_id"])).with_for_update()
+        select(StockPosition)
+        .where(StockPosition.id == typed_id(values["position_id"]))
+        .with_for_update()
     )
     if not position:
         abort(404)
@@ -866,19 +1016,21 @@ def supplier_list(_session, actor):
     rows = db.session.scalars(
         select(Supplier).where(Supplier.organization_id == actor.organization_id).limit(100)
     )
-    return response([
-        {
-            "id": str(row.id),
-            "code": row.code,
-            "name": row.name,
-            "category": row.category,
-            "contact": row.contact,
-            "address": row.address,
-            "status": row.status,
-            "version": row.version,
-        }
-        for row in rows
-    ])
+    return response(
+        [
+            {
+                "id": str(row.id),
+                "code": row.code,
+                "name": row.name,
+                "category": row.category,
+                "contact": row.contact,
+                "address": row.address,
+                "status": row.status,
+                "version": row.version,
+            }
+            for row in rows
+        ]
+    )
 
 
 @suppliers.post("")
@@ -903,12 +1055,16 @@ def supplier_create(_session, actor):
     db.session.flush()
     record(actor, "supplier.register", "supplier", supplier.id)
     db.session.commit()
-    return response({
-        "id": str(supplier.id),
-        "code": supplier.code,
-        "name": supplier.name,
-        "status": supplier.status,
-    }, 201, supplier)
+    return response(
+        {
+            "id": str(supplier.id),
+            "code": supplier.code,
+            "name": supplier.name,
+            "status": supplier.status,
+        },
+        201,
+        supplier,
+    )
 
 
 @suppliers.post("/<uuid:id>/verify")
@@ -916,10 +1072,12 @@ def supplier_create(_session, actor):
 def supplier_verify(_session, actor, id):
     require_module(actor, "M10", "approve")
     supplier = db.session.scalar(
-        select(Supplier).where(
+        select(Supplier)
+        .where(
             Supplier.id == id,
             Supplier.organization_id == actor.organization_id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if not supplier:
         abort(404)
@@ -940,42 +1098,25 @@ def supplier_verify(_session, actor, id):
 def supplier_state(_session, actor, id):
     require_module(actor, "M10", "update")
     supplier = db.session.scalar(
-        select(Supplier).where(
+        select(Supplier)
+        .where(
             Supplier.id == id,
             Supplier.organization_id == actor.organization_id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if not supplier:
         abort(404)
     precondition(supplier)
     values = body({"status", "bank_reference", "bank_details"}, {"status"})
     status = values["status"]
-    if status not in {"verified", "active", "inactive"}:
+    if status not in {"active", "inactive"}:
         abort(422)
-    if status == "active" and supplier.status == "pending":
+    if not supplier.verified_by or supplier.status == "pending":
         abort(409)
+    if "bank_reference" in values or "bank_details" in values:
+        abort(409, description="Supplier banking changes require a separate approval workflow")
     supplier.status = status
-    if "bank_details" in values and not isinstance(values["bank_details"], dict):
-        abort(422)
-    if "bank_reference" in values or "bank_details" in values or supplier.bank_reference:
-        cipher = Fernet(current_app.config["AUTH_TOTP_KEY"].encode("ascii"))
-        bank_data = {}
-        if supplier.bank_ciphertext:
-            previous = json.loads(cipher.decrypt(supplier.bank_ciphertext.encode("ascii")))
-            bank_data = (
-                previous
-                if "bank_details" in previous or "bank_reference" in previous
-                else {"bank_details": previous}
-            )
-        if supplier.bank_reference:
-            bank_data.setdefault("bank_reference", supplier.bank_reference)
-        if "bank_reference" in values:
-            bank_data["bank_reference"] = text_value(values["bank_reference"], 160)
-        if "bank_details" in values:
-            bank_data["bank_details"] = values["bank_details"]
-        encoded = json.dumps(bank_data, sort_keys=True, separators=(",", ":")).encode()
-        supplier.bank_ciphertext = cipher.encrypt(encoded).decode("ascii")
-        supplier.bank_reference = None
     record(actor, "supplier.state.update", "supplier", supplier.id)
     db.session.commit()
     result = {
@@ -1034,21 +1175,40 @@ def supplier_statement(_session, actor, id):
         .where(PurchaseInvoice.supplier_id == supplier.id)
         .limit(100)
     )
-    payable_rows = [{"id": str(row.id), "invoice_id": str(row.invoice_id), "amount": str(row.amount)} for row in payables]
-    outstanding = sum((row.amount for row in db.session.scalars(
-        select(SupplierPayable)
-        .join(PurchaseInvoice, PurchaseInvoice.id == SupplierPayable.invoice_id)
-        .where(PurchaseInvoice.supplier_id == supplier.id)
-    )), Decimal(0))
-    return response({
-        "supplier_id": str(supplier.id),
-        "supplier_code": supplier.code,
-        "supplier_name": supplier.name,
-        "status": supplier.status,
-        "invoices": [{"id": str(row.id), "reference": row.reference, "amount": str(row.amount), "created_at": row.created_at.isoformat()} for row in invoices],
-        "payables": payable_rows,
-        "outstanding": str(outstanding),
-    })
+    payable_rows = [
+        {"id": str(row.id), "invoice_id": str(row.invoice_id), "amount": str(row.amount)}
+        for row in payables
+    ]
+    outstanding = sum(
+        (
+            row.amount
+            for row in db.session.scalars(
+                select(SupplierPayable)
+                .join(PurchaseInvoice, PurchaseInvoice.id == SupplierPayable.invoice_id)
+                .where(PurchaseInvoice.supplier_id == supplier.id)
+            )
+        ),
+        Decimal(0),
+    )
+    return response(
+        {
+            "supplier_id": str(supplier.id),
+            "supplier_code": supplier.code,
+            "supplier_name": supplier.name,
+            "status": supplier.status,
+            "invoices": [
+                {
+                    "id": str(row.id),
+                    "reference": row.reference,
+                    "amount": str(row.amount),
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in invoices
+            ],
+            "payables": payable_rows,
+            "outstanding": str(outstanding),
+        }
+    )
 
 
 # Procurement management
@@ -1056,23 +1216,31 @@ def supplier_statement(_session, actor, id):
 @authenticated()
 def requisition_list(_session, actor):
     require_module(actor, "M11", "read")
-    rows = db.session.scalars(
-        select(PurchaseRequest).where(
-            PurchaseRequest.organization_id == actor.organization_id
-        ).limit(100)
+    query = select(PurchaseRequest).where(PurchaseRequest.organization_id == actor.organization_id)
+    if actor.role_code == "R03":
+        branch_ids = select(ScopeAssignment.resource_id).where(
+            ScopeAssignment.account_id == actor.id,
+            ScopeAssignment.scope_code == "L03",
+            ScopeAssignment.revoked_at.is_(None),
+        )
+        query = query.where(PurchaseRequest.branch_id.in_(branch_ids))
+    elif not assigned(actor, "L02", actor.organization_id):
+        abort(403)
+    rows = db.session.scalars(query.order_by(PurchaseRequest.created_at.desc()).limit(100))
+    return response(
+        [
+            {
+                "id": str(row.id),
+                "branch_id": str(row.branch_id),
+                "item_id": str(row.item_id),
+                "quantity": str(row.quantity),
+                "reason": row.reason,
+                "approved": row.approved_by is not None,
+                "version": row.version,
+            }
+            for row in rows
+        ]
     )
-    return response([
-        {
-            "id": str(row.id),
-            "branch_id": str(row.branch_id),
-            "item_id": str(row.item_id),
-            "quantity": str(row.quantity),
-            "reason": row.reason,
-            "approved": row.approved_by is not None,
-            "version": row.version,
-        }
-        for row in rows
-    ])
 
 
 @procurement.post("/requisitions")
@@ -1086,9 +1254,10 @@ def requisition_create(_session, actor):
     item = db.session.get(StockItem, typed_id(values["item_id"]))
     if not item or item.organization_id != actor.organization_id:
         abort(404)
+    branch = require_procurement_branch(actor, typed_id(values["branch_id"]))
     request = PurchaseRequest(
         organization_id=actor.organization_id,
-        branch_id=typed_id(values["branch_id"]),
+        branch_id=branch.id,
         item_id=item.id,
         requested_by=actor.id,
         quantity=decimal_value(values["quantity"], positive=True),
@@ -1098,12 +1267,16 @@ def requisition_create(_session, actor):
     db.session.flush()
     record(actor, "procurement.requisition.create", "purchase_requisition", request.id)
     db.session.commit()
-    return response({
-        "id": str(request.id),
-        "branch_id": str(request.branch_id),
-        "quantity": str(request.quantity),
-        "status": "pending",
-    }, 201, request)
+    return response(
+        {
+            "id": str(request.id),
+            "branch_id": str(request.branch_id),
+            "quantity": str(request.quantity),
+            "status": "pending",
+        },
+        201,
+        request,
+    )
 
 
 @procurement.post("/requisitions/<uuid:id>/approve")
@@ -1111,13 +1284,16 @@ def requisition_create(_session, actor):
 def requisition_approve(_session, actor, id):
     require_module(actor, "M11", "approve")
     request = db.session.scalar(
-        select(PurchaseRequest).where(
+        select(PurchaseRequest)
+        .where(
             PurchaseRequest.id == id,
             PurchaseRequest.organization_id == actor.organization_id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if not request:
         abort(404)
+    require_procurement_branch(actor, request.branch_id)
     precondition(request)
     if request.requested_by == actor.id:
         abort(403)
@@ -1141,7 +1317,14 @@ def quotation_create(_session, actor):
     supplier = db.session.get(Supplier, typed_id(values["supplier_id"]))
     if not request or request.organization_id != actor.organization_id:
         abort(404)
-    if not supplier or supplier.organization_id != actor.organization_id or supplier.status not in {"verified", "active"}:
+    require_procurement_branch(actor, request.branch_id)
+    if request.approved_by is None:
+        abort(409)
+    if (
+        not supplier
+        or supplier.organization_id != actor.organization_id
+        or supplier.status != "active"
+    ):
         abort(409)
     try:
         valid_through = date.fromisoformat(values["valid_through"])
@@ -1165,14 +1348,28 @@ def quotation_create(_session, actor):
 @authenticated(fresh=True)
 def order_create(_session, actor):
     require_module(actor, "M11", "create")
-    values = body({"requisition_id", "quotation_id", "quantity"}, {"requisition_id", "quotation_id", "quantity"})
+    values = body(
+        {"requisition_id", "quotation_id", "quantity"},
+        {"requisition_id", "quotation_id", "quantity"},
+    )
     request = db.session.get(PurchaseRequest, typed_id(values["requisition_id"]))
     quote = db.session.get(SupplierQuotation, typed_id(values["quotation_id"]))
-    if not request or request.organization_id != actor.organization_id or not quote or quote.requisition_id != request.id:
+    if (
+        not request
+        or request.organization_id != actor.organization_id
+        or not quote
+        or quote.requisition_id != request.id
+    ):
         abort(404)
+    require_procurement_branch(actor, request.branch_id)
+    supplier = db.session.get(Supplier, quote.supplier_id)
+    if supplier.status != "active":
+        abort(409, description="Supplier is inactive")
     if request.approved_by is None:
         abort(409, description="Requisition is not approved")
     quantity = decimal_value(values["quantity"], positive=True)
+    if quantity > request.quantity:
+        abort(422)
     order = PurchaseOrder(
         requisition_id=request.id,
         quotation_id=quote.id,
@@ -1188,18 +1385,20 @@ def order_create(_session, actor):
         abort(409)
     record(actor, "procurement.order.create", "purchase_order", order.id)
     db.session.commit()
-    return response({"id": str(order.id), "quantity": str(order.quantity), "status": "pending"}, 201, order)
+    return response(
+        {"id": str(order.id), "quantity": str(order.quantity), "status": "pending"}, 201, order
+    )
 
 
 @procurement.post("/orders/<uuid:id>/approve")
 @authenticated(fresh=True)
 def order_approve(_session, actor, id):
     require_module(actor, "M11", "approve")
-    order = db.session.scalar(
-        select(PurchaseOrder).where(PurchaseOrder.id == id).with_for_update()
-    )
+    order = db.session.scalar(select(PurchaseOrder).where(PurchaseOrder.id == id).with_for_update())
     if not order:
         abort(404)
+    requisition = db.session.get(PurchaseRequest, order.requisition_id)
+    require_procurement_branch(actor, requisition.branch_id)
     if order.created_by == actor.id:
         abort(403)
     precondition(order)
@@ -1216,17 +1415,49 @@ def order_approve(_session, actor, id):
 def receipt_create(_session, actor):
     require_module(actor, "M11", "create")
     values = body(
-        {"order_id", "location_id", "reference", "evidence", "received", "accepted", "held", "rejected", "lot_code", "expires_on"},
-        {"order_id", "location_id", "reference", "evidence", "received", "accepted", "held", "rejected", "lot_code"},
+        {
+            "order_id",
+            "location_id",
+            "reference",
+            "evidence",
+            "received",
+            "accepted",
+            "held",
+            "rejected",
+            "lot_code",
+            "expires_on",
+        },
+        {
+            "order_id",
+            "location_id",
+            "reference",
+            "evidence",
+            "received",
+            "accepted",
+            "held",
+            "rejected",
+            "lot_code",
+        },
     )
-    order = db.session.scalar(select(PurchaseOrder).where(PurchaseOrder.id == typed_id(values["order_id"])).with_for_update())
-    if not order or order.approved_by is None:
+    order = db.session.scalar(
+        select(PurchaseOrder)
+        .where(PurchaseOrder.id == typed_id(values["order_id"]))
+        .with_for_update()
+    )
+    if not order:
+        abort(404)
+    requisition = db.session.get(PurchaseRequest, order.requisition_id)
+    branch = require_procurement_branch(actor, requisition.branch_id)
+    if order.approved_by is None:
         abort(409, description="Purchase order is not approved")
     location = db.session.get(StorageLocation, typed_id(values["location_id"]))
     if not location:
         abort(404)
     warehouse = db.session.get(Warehouse, location.warehouse_id)
     require_warehouse(actor, warehouse.id, "create")
+    facility = db.session.get(Facility, warehouse.facility_id)
+    if not facility.active or facility.branch_id != branch.id:
+        abort(403)
     quote = db.session.get(SupplierQuotation, order.quotation_id)
     received = decimal_value(values["received"], positive=True)
     accepted = decimal_value(values["accepted"])
@@ -1240,7 +1471,9 @@ def receipt_create(_session, actor):
         expires = date.fromisoformat(values["expires_on"]) if values.get("expires_on") else None
     except (TypeError, ValueError):
         abort(422)
-    requisition = db.session.get(PurchaseRequest, order.requisition_id)
+    item = db.session.get(StockItem, requisition.item_id)
+    if item.kind == "finished" and accepted:
+        abort(409, description="Finished products require approved release evidence")
     batch = SourceBatch(
         collection_id=None,
         item_id=requisition.item_id,
@@ -1264,13 +1497,19 @@ def receipt_create(_session, actor):
         rejected=rejected,
     )
     db.session.add(receipt)
-    db.session.flush()
+    try:
+        db.session.flush()
+    except IntegrityError:
+        db.session.rollback()
+        abort(409)
     if accepted > 0:
         position = db.session.scalar(
-            select(StockPosition).where(
+            select(StockPosition)
+            .where(
                 StockPosition.location_id == location.id,
                 StockPosition.batch_id == batch.id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if position is None:
             position = StockPosition(
@@ -1285,24 +1524,37 @@ def receipt_create(_session, actor):
             position.on_hand += accepted
         item = db.session.get(StockItem, requisition.item_id)
         unit = db.session.get(StockUnit, item.unit_id)
-        db.session.add(RawMilkMovement(
-            batch_id=batch.id,
-            position_id=position.id,
-            direction="in",
-            reference=receipt.reference,
-            quantity=accepted,
-            unit=unit.code,
-        ))
+        db.session.add(
+            RawMilkMovement(
+                batch_id=batch.id,
+                position_id=position.id,
+                direction="in",
+                reference=receipt.reference,
+                quantity=accepted,
+                unit=unit.code,
+            )
+        )
     order.accepted += accepted
-    db.session.add(SupplyOutbox(
-        organization_id=actor.organization_id,
-        event_type="procurement.goods_receipt",
-        resource_id=receipt.id,
-        payload={"order_id": str(order.id), "accepted": str(accepted)},
-    ))
+    db.session.add(
+        SupplyOutbox(
+            organization_id=actor.organization_id,
+            event_type="procurement.goods_receipt",
+            resource_id=receipt.id,
+            payload={"order_id": str(order.id), "accepted": str(accepted)},
+        )
+    )
     record(actor, "procurement.receipt.create", "goods_receipt", receipt.id)
     db.session.commit()
-    return response({"id": str(receipt.id), "accepted": str(receipt.accepted), "held": str(receipt.held), "rejected": str(receipt.rejected)}, 201, receipt)
+    return response(
+        {
+            "id": str(receipt.id),
+            "accepted": str(receipt.accepted),
+            "held": str(receipt.held),
+            "rejected": str(receipt.rejected),
+        },
+        201,
+        receipt,
+    )
 
 
 @procurement.post("/invoices")
@@ -1314,12 +1566,14 @@ def invoice_create(_session, actor):
         {"receipt_id", "supplier_id", "reference", "amount"},
     )
     receipt = db.session.scalar(
-        select(GoodsReceipt).where(GoodsReceipt.id == typed_id(values["receipt_id"])).with_for_update()
+        select(GoodsReceipt)
+        .where(GoodsReceipt.id == typed_id(values["receipt_id"]))
+        .with_for_update()
     )
     supplier = db.session.get(Supplier, typed_id(values["supplier_id"]))
     if not receipt or not supplier or supplier.organization_id != actor.organization_id:
         abort(404)
-    order = db.session.get(PurchaseOrder, receipt.order_id)
+    order = require_receipt_scope(actor, receipt)
     quote = db.session.get(SupplierQuotation, order.quotation_id)
     if quote.supplier_id != supplier.id:
         abort(409, description="Supplier does not match the purchase order")
@@ -1342,15 +1596,25 @@ def invoice_create(_session, actor):
     payable = SupplierPayable(invoice_id=invoice.id, amount=amount)
     db.session.add(payable)
     db.session.flush()
-    db.session.add(SupplyOutbox(
-        organization_id=actor.organization_id,
-        event_type="procurement.synthetic_payable",
-        resource_id=payable.id,
-        payload={"invoice_id": str(invoice.id), "amount": str(amount), "synthetic": True},
-    ))
+    db.session.add(
+        SupplyOutbox(
+            organization_id=actor.organization_id,
+            event_type="procurement.synthetic_payable",
+            resource_id=payable.id,
+            payload={"invoice_id": str(invoice.id), "amount": str(amount), "synthetic": True},
+        )
+    )
     record(actor, "procurement.invoice.match", "purchase_invoice", invoice.id)
     db.session.commit()
-    return response({"id": str(invoice.id), "payable_id": str(payable.id), "amount": str(amount), "synthetic": True}, 201)
+    return response(
+        {
+            "id": str(invoice.id),
+            "payable_id": str(payable.id),
+            "amount": str(amount),
+            "synthetic": True,
+        },
+        201,
+    )
 
 
 @procurement.post("/returns")
@@ -1362,22 +1626,16 @@ def purchase_return(_session, actor):
         {"receipt_id", "quantity", "reference", "reason"},
     )
     receipt = db.session.scalar(
-        select(GoodsReceipt).where(GoodsReceipt.id == typed_id(values["receipt_id"])).with_for_update()
+        select(GoodsReceipt)
+        .where(GoodsReceipt.id == typed_id(values["receipt_id"]))
+        .with_for_update()
     )
     if not receipt:
         abort(404)
+    require_receipt_scope(actor, receipt)
     quantity = decimal_value(values["quantity"], positive=True)
     if quantity > receipt.accepted:
         abort(409, description="Return exceeds accepted quantity")
-    position = db.session.scalar(
-        select(StockPosition).where(
-            StockPosition.location_id == receipt.location_id,
-            StockPosition.batch_id == receipt.batch_id,
-        ).with_for_update()
-    )
-    if not position or quantity > position.on_hand - position.reserved:
-        abort(409, description="Insufficient stock for return")
-    position.on_hand -= quantity
     row = PurchaseReturn(
         receipt_id=receipt.id,
         created_by=actor.id,
@@ -1387,36 +1645,53 @@ def purchase_return(_session, actor):
     )
     db.session.add(row)
     db.session.flush()
-    batch = db.session.get(SourceBatch, receipt.batch_id)
-    item = db.session.get(StockItem, batch.item_id)
-    unit = db.session.get(StockUnit, item.unit_id) if item else None
-    db.session.add(RawMilkMovement(
-        batch_id=receipt.batch_id,
-        position_id=position.id,
-        direction="out",
-        reference=row.reference,
-        quantity=quantity,
-        unit=unit.code if unit else "EA",
-    ))
     record(actor, "procurement.purchase_return", "purchase_return", row.id)
     db.session.commit()
-    return response({"id": str(row.id), "quantity": str(quantity), "status": "pending_approval"}, 201)
+    return response(
+        {"id": str(row.id), "quantity": str(quantity), "status": "pending_approval"}, 201
+    )
 
 
 @procurement.post("/returns/<uuid:id>/approve")
 @authenticated(fresh=True)
 def purchase_return_approve(_session, actor, id):
     require_module(actor, "M11", "approve")
-    row = db.session.scalar(
-        select(PurchaseReturn).where(PurchaseReturn.id == id).with_for_update()
-    )
+    row = db.session.scalar(select(PurchaseReturn).where(PurchaseReturn.id == id).with_for_update())
     if not row:
         abort(404)
+    receipt = db.session.get(GoodsReceipt, row.receipt_id)
+    require_receipt_scope(actor, receipt)
     if row.approved_by is not None:
         abort(409)
     if row.created_by == actor.id:
         abort(403)
+    quantity = row.quantity
+    position = db.session.scalar(
+        select(StockPosition)
+        .where(
+            StockPosition.location_id == receipt.location_id,
+            StockPosition.batch_id == receipt.batch_id,
+        )
+        .with_for_update()
+    )
+    if not position or quantity > position.on_hand - position.reserved:
+        abort(409, description="Insufficient stock for return")
+    position.on_hand -= quantity
+    batch = db.session.get(SourceBatch, receipt.batch_id)
+    item = db.session.get(StockItem, batch.item_id)
+    unit = db.session.get(StockUnit, item.unit_id) if item else None
     row.approved_by = actor.id
+    db.session.flush()
+    db.session.add(
+        RawMilkMovement(
+            batch_id=receipt.batch_id,
+            position_id=position.id,
+            direction="out",
+            reference=f"purchase-return:{row.id}",
+            quantity=row.quantity,
+            unit=unit.code if unit else "EA",
+        )
+    )
     record(actor, "procurement.purchase_return.approve", "purchase_return", row.id)
     db.session.commit()
     return response({"id": str(row.id), "status": "approved"})

@@ -4,7 +4,7 @@ import { businessDate } from '../src/utils/format'
 import { expect, test, type Page } from '@playwright/test'
 
 type Identity = { id: string; password: string; secret: string | null }
-type Role = 'admin' | 'manager' | 'farmer' | 'inspector' | 'accountant' | 'first' | 'second' | 'executor' | 'newmanager'
+type Role = 'admin' | 'manager' | 'farmer' | 'inspector' | 'accountant' | 'first' | 'second' | 'executor' | 'newmanager' | 'reverse'
 type Fixture = { organization: string; branch: string; otherBranch: string; otherFarmer: string } & Record<Role, Identity>
 const fixturePath = process.env.ERP_E2E_FIXTURE
 test.skip(!fixturePath, 'Set ERP_E2E_FIXTURE to a private synthetic fixture from the isolated Flask test server.')
@@ -262,7 +262,9 @@ test('four independent accounts prepare, approve, authorize and post a simulated
     await expect(executor.getByText('Provider outcome requires reconciliation.',{exact:false})).toBeVisible()
     await expect(executor.getByRole('button',{name:'Execute simulated payment'})).toHaveCount(0)
     await expect(executor.getByRole('button',{name:'Retry verified failure'})).toHaveCount(0)
+    const receiptResponse = executor.waitForResponse(r=>r.url().endsWith('/receipt') && r.ok())
     await expect(await confirmAction(executor,'Reconcile payment')).toBeHidden()
+    const journalId = (await (await receiptResponse).json()).data.journal_id
     await expect(executor.getByRole('heading',{name:'Shree Milk Bank',exact:true})).toBeVisible()
     await expect(executor.getByText('Verified simulated payment receipt')).toBeVisible()
     await expect(executor.getByText('Posted',{exact:true}).first()).toBeVisible()
@@ -272,6 +274,34 @@ test('four independent accounts prepare, approve, authorize and post a simulated
     await executor.getByRole('button',{name:'Trial balance'}).click()
     await expect(executor.getByText('Balanced',{exact:true})).toBeVisible()
     await capture(executor,info.outputPath('accounting.png'))
+    await page.getByRole('link',{name:'Accounting',exact:true}).click()
+    await page.getByRole('button',{name:'Journal entries'}).click()
+    const journal = '/accounting/journals/' + journalId
+    await page.locator('main a[href="' + journal + '"]').click()
+    await page.getByRole('button',{name:'Request reversal'}).click()
+    const reversal = page.getByRole('dialog',{name:'Request reversal'})
+    await reversal.getByLabel('Reason').fill('Synthetic accounting correction')
+    const requested = page.waitForResponse(r=>r.url().endsWith('/reversal-requests') && r.request().method()==='POST')
+    await reversal.getByRole('button',{name:'Continue'}).click()
+    const requestResponse = await requested
+    expect(requestResponse.status()).toBe(201)
+    const reversalId = (await requestResponse.json()).data.id
+    const reviewer = await browser.newPage({baseURL:process.env.ERP_E2E_BASE_URL ?? 'https://127.0.0.1:5173',ignoreHTTPSErrors:true})
+    try {
+      await login(reviewer,'reverse')
+      await reviewer.goto(journal)
+      await reviewer.getByLabel('Reversal request ID').fill(reversalId)
+      const applied = reviewer.waitForResponse(r=>r.url().endsWith('/'+reversalId+'/approve'))
+      const confirmation = await confirmAction(reviewer,'Independently approve reversal')
+      await verify(reviewer,'reverse')
+      const reversalResponse = await applied
+      expect(reversalResponse.status()).toBe(201)
+      expect((await reversalResponse.json()).data.external_payment_changed).toBe(false)
+      await expect(confirmation).toBeHidden()
+      await executor.goto(payment)
+      await expect(executor.getByText('Verified simulated payment receipt')).toBeVisible()
+      await expect(executor.getByText('Posted',{exact:true}).first()).toBeVisible()
+    } finally { await reviewer.close() }
   } finally {
     await Promise.all([first.close(),second.close(),executor.close()])
   }

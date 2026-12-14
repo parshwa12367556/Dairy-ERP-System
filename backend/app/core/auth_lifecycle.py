@@ -83,6 +83,18 @@ def consume(token, purpose, *, expected_account=None):
 
 
 def revoke_all(account_id):
+    from app.modules.offline import OfflineDevice, OfflineGrant
+
+    db.session.execute(
+        update(OfflineGrant)
+        .where(
+            OfflineGrant.device_id.in_(
+                select(OfflineDevice.id).where(OfflineDevice.operator_id == account_id)
+            ),
+            OfflineGrant.revoked_at.is_(None),
+        )
+        .values(revoked_at=now())
+    )
     db.session.execute(
         update(AuthSession)
         .where(AuthSession.account_id == account_id, AuthSession.revoked_at.is_(None))

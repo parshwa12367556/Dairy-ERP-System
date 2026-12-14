@@ -131,6 +131,70 @@ def trial(_session, actor):
     )
 
 
+@accounting.get("/statements/balance-sheet")
+@authenticated()
+def balance_sheet(_session, actor):
+    ledger_read(actor)
+    rows = list(
+        db.session.execute(
+            select(
+                LedgerAccount.category,
+                func.sum(case((JournalLine.side == "debit", JournalLine.amount), else_=0)),
+                func.sum(case((JournalLine.side == "credit", JournalLine.amount), else_=0)),
+            )
+            .join(JournalEntry)
+            .join(LedgerAccount, LedgerAccount.code == JournalLine.account_code)
+            .where(JournalEntry.organization_id == actor.organization_id)
+            .group_by(LedgerAccount.category)
+        )
+    )
+    result = []
+    for category, debit, credit in rows:
+        result.append(
+            {"category": category, "debit": str(debit), "credit": str(credit)}
+        )
+    return serialized(
+        {
+            "accounts": result,
+            "mode": "synthetic",
+            "certified": False,
+        }
+    )
+
+
+@accounting.get("/statements/profit-and-loss")
+@authenticated()
+def profit_and_loss(_session, actor):
+    ledger_read(actor)
+    rows = list(
+        db.session.execute(
+            select(
+                LedgerAccount.category,
+                LedgerAccount.code,
+                func.sum(case((JournalLine.side == "debit", JournalLine.amount), else_=0)),
+                func.sum(case((JournalLine.side == "credit", JournalLine.amount), else_=0)),
+            )
+            .join(JournalEntry)
+            .join(LedgerAccount, LedgerAccount.code == JournalLine.account_code)
+            .where(
+                JournalEntry.organization_id == actor.organization_id,
+                LedgerAccount.category.in_(("income", "expense")),
+            )
+            .group_by(LedgerAccount.category, LedgerAccount.code)
+        )
+    )
+    return serialized(
+        {
+            "accounts": [
+                {"category": category, "code": code, "debit": str(debit), "credit": str(credit)}
+                for category, code, debit, credit in rows
+            ],
+            "mode": "synthetic",
+            "certified": False,
+        }
+    )
+
+
 def get_payment_journal(actor, id):
     journal = db.session.scalar(
         select(JournalEntry)

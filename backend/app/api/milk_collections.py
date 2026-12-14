@@ -189,17 +189,25 @@ def listing(_session, actor):
     return serialized([project(item) for item in db.session.scalars(query)])
 
 
+DRAFT_FIELDS = {"branch_id", "farmer_id", "date", "shift", "milk_type", "quantity", "unit"}
+
+
 @collections.post("")
 @authenticated()
 def create(_session, actor):
-    fields = {"branch_id", "farmer_id", "date", "shift", "milk_type", "quantity", "unit"}
-    values = body(fields, fields)
+    values = body(DRAFT_FIELDS, DRAFT_FIELDS)
+    key = text_value(request.headers.get("Idempotency-Key"), 160)
+    item, created = create_draft(actor, values, key)
+    db.session.commit()
+    return serialized(project(item), 201 if created else 200, item)
+
+
+def create_draft(actor, values, key):
     branch = branch_for(actor, typed_id(values["branch_id"]), "milk.collection.create")
     day, shift = business_date(values["date"]), configured_shift(branch, values["shift"])
     milk_type = values["milk_type"]
     if milk_type not in ("cow", "buffalo"):
         abort(422)
-    key = text_value(request.headers.get("Idempotency-Key"), 160)
     fingerprint = hashlib.sha256(
         json.dumps([str(actor.id), values], sort_keys=True).encode()
     ).hexdigest()
@@ -225,7 +233,7 @@ def create(_session, actor):
         if existing.payload_digest != fingerprint or not existing.outcome_reference:
             abort(409)
         item = collection_for(actor, typed_id(existing.outcome_reference), "milk.collection.create")
-        return serialized(project(item), entity=item)
+        return item, False
     run = open_run(shift, day)
     farmer = eligible(branch, typed_id(values["farmer_id"]), milk_type)
     item = CollectionDraft(
@@ -244,8 +252,7 @@ def create(_session, actor):
     db.session.flush()
     db.session.get(IdempotencyRecord, inserted).outcome_reference = str(item.id)
     event(actor, "milk.collection.create", "collection", item.id)
-    db.session.commit()
-    return serialized(project(item), 201, item)
+    return item, True
 
 
 @collections.get("/<uuid:id>")

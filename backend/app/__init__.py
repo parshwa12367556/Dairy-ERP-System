@@ -7,17 +7,35 @@ from werkzeug.exceptions import HTTPException
 
 from app import models
 from app.api.account_security import security
+from app.api.amcs import amcs
 from app.api.auth import active_session, auth, rejected
+from app.api.bmc import bmc
 from app.api.branches import branches
+from app.api.distribution import customers, deliveries, distributors, sales, subscriptions
+from app.api.enterprise import (
+    accounting_enterprise,
+    attendance,
+    configuration,
+    employees,
+    expenses,
+    leave,
+    notifications,
+    payroll,
+    reports,
+)
 from app.api.farmers import farmers
 from app.api.finance import accounting, financial_views
 from app.api.health import health
 from app.api.milk_collections import collections
 from app.api.milk_quality import quality
 from app.api.milk_rates import rates
+from app.api.offline import offline
+from app.api.operations import assets, cold_chain, maintenance
 from app.api.portal import portal
+from app.api.production import packaging, processing, production, recipes
 from app.api.settlements import payments
 from app.api.supply import inventory, procurement, suppliers
+from app.api.traceability import recalls, traceability
 from app.api.transport import transport
 from app.config import settings
 from app.core.access_policy import AccessPolicy
@@ -69,6 +87,10 @@ def create_app(overrides=None):
         app.register_blueprint(portal)
         if app.config["MILK_DEV_ENABLED"]:
             app.register_blueprint(collections)
+            if app.config["AMCS_DEV_ENABLED"]:
+                app.register_blueprint(amcs)
+            if app.config["OFFLINE_DEV_ENABLED"]:
+                app.register_blueprint(offline)
             app.register_blueprint(quality)
             app.register_blueprint(rates)
             app.cli.add_command(seed_local_milk)
@@ -82,6 +104,42 @@ def create_app(overrides=None):
             app.register_blueprint(suppliers)
             app.register_blueprint(procurement)
             app.register_blueprint(transport)
+        if app.config["MANUFACTURING_DEV_ENABLED"]:
+            for blueprint in (
+                bmc,
+                processing,
+                recipes,
+                production,
+                packaging,
+                traceability,
+                recalls,
+            ):
+                app.register_blueprint(blueprint)
+        if app.config["DISTRIBUTION_DEV_ENABLED"]:
+            for blueprint in (
+                cold_chain,
+                assets,
+                maintenance,
+                customers,
+                sales,
+                distributors,
+                subscriptions,
+                deliveries,
+            ):
+                app.register_blueprint(blueprint)
+        if app.config["ENTERPRISE_DEV_ENABLED"]:
+            for blueprint in (
+                employees,
+                attendance,
+                leave,
+                payroll,
+                expenses,
+                accounting_enterprise,
+                reports,
+                notifications,
+                configuration,
+            ):
+                app.register_blueprint(blueprint)
         app.cli.add_command(create_local_account)
         app.cli.add_command(read_simulated_delivery)
         app.cli.add_command(seed_local_identities)
@@ -117,7 +175,11 @@ def create_app(overrides=None):
     @app.errorhandler(Exception)
     def handle_unexpected_error(error):
         db.session.rollback()
-        app.logger.error("Unexpected request failure (%s)", type(error).__name__)
+        app.logger.error(
+            "Unexpected request failure (%s): %s",
+            type(error).__name__,
+            str(error),
+        )
         return jsonify(
             error={"code": "internal_error", "message": "Internal server error"},
             request_id=g.request_id,

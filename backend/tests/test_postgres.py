@@ -14,6 +14,14 @@ from sqlalchemy.exc import IntegrityError
 from app import create_app
 from app.extensions import db
 from app.models import Branch, CollectionDraft, Farmer, Organization
+from app.modules.auth import Account
+from app.modules.enterprise import (
+    AccountingPeriodCloseRequest,
+    ExpenseCategory,
+    ExpenseClaim,
+    Notification,
+)
+from app.modules.finance import AccountingPeriod
 
 pytestmark = pytest.mark.postgres
 
@@ -78,5 +86,116 @@ def test_scoped_fk_and_quantity_check(postgres):
                 quantity_litres=Decimal(-1),
             )
         )
+        db.session.flush()
+    db.session.rollback()
+
+
+def test_enterprise_expense_duplicate_and_positive_guard(postgres):
+    org = Organization(code=uuid4().hex, name="Enterprise synthetic")
+    db.session.add(org)
+    db.session.flush()
+    account = Account(
+        organization_id=org.id,
+        login_id="enterprise-expense",
+        password_hash="synthetic",
+        role_code="R06",
+        active=True,
+    )
+    category = ExpenseCategory(organization_id=org.id, code="SYN", name="Synthetic expense")
+    db.session.add_all((account, category))
+    db.session.flush()
+    claim = ExpenseClaim(
+        organization_id=org.id,
+        category_id=category.id,
+        reference="EXP-" + uuid4().hex[:8],
+        description="Synthetic controlled expense",
+        amount=Decimal("12.5000"),
+        expense_date=date(2026, 12, 13),
+        submitted_by=account.id,
+    )
+    db.session.add(claim)
+    db.session.flush()
+    with pytest.raises(IntegrityError), db.session.begin_nested():
+        db.session.add(
+            ExpenseClaim(
+                organization_id=org.id,
+                category_id=category.id,
+                reference=claim.reference,
+                description="Duplicate synthetic expense",
+                amount=Decimal("1.0000"),
+                expense_date=date(2026, 12, 13),
+                submitted_by=account.id,
+            )
+        )
+        db.session.flush()
+    db.session.rollback()
+
+
+def test_enterprise_notification_operation_is_duplicate_safe(postgres):
+    org = Organization(code=uuid4().hex, name="Notification synthetic")
+    db.session.add(org)
+    db.session.flush()
+    recipient = Account(
+        organization_id=org.id,
+        login_id="enterprise-notification",
+        password_hash="synthetic",
+        role_code="R10",
+        active=True,
+    )
+    db.session.add(recipient)
+    db.session.flush()
+    operation = uuid4()
+    db.session.add(
+        Notification(
+            organization_id=org.id,
+            operation_id=operation,
+            recipient_id=recipient.id,
+            category="synthetic",
+            payload='{"safe":true}',
+        )
+    )
+    db.session.flush()
+    with pytest.raises(IntegrityError), db.session.begin_nested():
+        db.session.add(
+            Notification(
+                organization_id=org.id,
+                operation_id=operation,
+                recipient_id=recipient.id,
+                category="synthetic",
+                payload='{"duplicate":true}',
+            )
+        )
+        db.session.flush()
+    db.session.rollback()
+
+
+def test_enterprise_period_close_is_independent(postgres):
+    org = Organization(code=uuid4().hex, name="Close synthetic")
+    db.session.add(org)
+    db.session.flush()
+    period = AccountingPeriod(
+        organization_id=org.id,
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 31),
+        closed=False,
+    )
+    requester = Account(
+        organization_id=org.id,
+        login_id="enterprise-close",
+        password_hash="synthetic",
+        role_code="R06",
+        active=True,
+    )
+    db.session.add_all((period, requester))
+    db.session.flush()
+    close = AccountingPeriodCloseRequest(
+        period_id=period.id,
+        requested_by=requester.id,
+        evidence="Synthetic close validation",
+    )
+    db.session.add(close)
+    db.session.flush()
+    close.approved_by = requester.id
+    with pytest.raises(IntegrityError):
         db.session.flush()
     db.session.rollback()

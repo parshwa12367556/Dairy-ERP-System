@@ -41,6 +41,15 @@ class RawMilkMovement(Entity, db.Model):
             name="position_direction",
         ),
         Index(
+            "uq_manufacturing_controlled_withdrawal",
+            "position_id",
+            "reference",
+            unique=True,
+            postgresql_where=text(
+                "direction='out' AND reference ~ '^(wastage|adjustment|purchase-return):'"
+            ),
+        ),
+        Index(
             "uq_intake_movement_batch",
             "batch_id",
             unique=True,
