@@ -22,6 +22,7 @@ from app.core.payment_simulator import DurableLiabilityProvider, SyntheticReceip
 from app.extensions import db
 from app.modules.auth import Account
 from app.modules.branches import Organization
+from app.modules.collections import CollectionDraft
 from app.modules.distribution import Customer, SalesInvoice, SalesOrder
 from app.modules.enterprise import (
     AccountingPeriodCloseRequest,
@@ -50,7 +51,10 @@ from app.modules.enterprise import (
     ReceivableAllocation,
     SalaryStructureVersion,
 )
+from app.modules.farmers import Farmer
 from app.modules.finance import AccountingPeriod, LedgerAccount
+from app.modules.intake_ledger import FarmerPayable
+from app.modules.settlements import SettlementAllocation
 from app.modules.supply import (
     GoodsReceipt,
     PurchaseInvoice,
@@ -1479,123 +1483,304 @@ def supplier_payment_request(_session, actor, invoice_id):
     return serialized({"id": str(row.id), "status": row.status}, 201, row)
 
 
+def _aging_bucket(days_overdue):
+    if days_overdue is None:
+        return "no_due_date"
+    if days_overdue <= 0:
+        return "not_yet_due"
+    if days_overdue <= 30:
+        return "1-30"
+    if days_overdue <= 60:
+        return "31-60"
+    if days_overdue <= 90:
+        return "61-90"
+    return "over_90"
+
+
 @accounting_enterprise.get("/aging")
 @authenticated()
 def aging_summary(_session, actor):
     permit(actor, "M14", "read", {"R01", "R02", "R06", "R12"})
-    asof = business_date(request.args.get("as_of", __import__("datetime").date.today().isoformat()))
-    rows = []
-    buckets = (
-        ("current", 0, 30),
-        ("31-60", 31, 60),
-        ("61-90", 61, 90),
-        ("over-90", 91, None),
+
+    # --- Parse and validate inputs ---
+    as_of_raw = request.args.get("as_of")
+    if as_of_raw:
+        as_of = business_date(as_of_raw)
+    else:
+        as_of = business_today()
+
+    limit = request.args.get("limit", "50")
+    if not limit.isdecimal() or len(limit) > 3 or not 1 <= int(limit) <= 100:
+        abort(422)
+    limit = int(limit)
+    after = request.args.get("after")
+    after_id = typed_id(after) if after else None
+
+    branch_id_arg = request.args.get("branch_id")
+    branch_id = typed_id(branch_id_arg) if branch_id_arg else None
+    supplier_id_arg = request.args.get("supplier_id")
+    supplier_id = typed_id(supplier_id_arg) if supplier_id_arg else None
+    customer_id_arg = request.args.get("customer_id")
+    customer_id = typed_id(customer_id_arg) if customer_id_arg else None
+
+    status_filter = request.args.get("status", "outstanding")
+    if status_filter not in ("outstanding", "settled", "all"):
+        abort(422)
+    bucket_filter = request.args.get("aging_bucket")
+    valid_buckets = {"not_yet_due", "1-30", "31-60", "61-90", "over_90", "no_due_date"}
+    if bucket_filter and bucket_filter not in valid_buckets:
+        abort(422)
+
+    # Branch authorization: R03 requires L03 on the requested branch
+    if branch_id is not None and actor.role_code == "R03":
+        if not policy().assigned(actor.id, "L03", branch_id):
+            abort(403)
+
+    items = []
+    ap_total = Decimal(0)
+    ar_total = Decimal(0)
+    ap_counts = {}
+    ar_counts = {}
+    for name in ("not_yet_due", "1-30", "31-60", "61-90", "over_90", "no_due_date"):
+        ap_counts[name] = 0
+        ar_counts[name] = 0
+    # --- Accounts Payable: Supplier Payables ---
+    sp_query = (
+        select(SupplierPayable, PurchaseInvoice, Supplier)
+        .join(PurchaseInvoice, PurchaseInvoice.id == SupplierPayable.invoice_id)
+        .join(Supplier, Supplier.id == PurchaseInvoice.supplier_id)
+        .where(Supplier.organization_id == actor.organization_id)
     )
-    for payable in db.session.scalars(
-        select(ExpensePayable).join(ExpenseClaim).where(
-            ExpenseClaim.organization_id == actor.organization_id
-        )
-    ):
-        claim = db.session.get(ExpenseClaim, payable.expense_id)
+    if branch_id is not None:
+        sp_query = sp_query.join(
+            GoodsReceipt, PurchaseInvoice.receipt_id == GoodsReceipt.id
+        ).join(
+            PurchaseOrder, GoodsReceipt.order_id == PurchaseOrder.id
+        ).join(
+            PurchaseRequest, PurchaseOrder.requisition_id == PurchaseRequest.id
+        ).where(PurchaseRequest.branch_id == branch_id)
+    if supplier_id is not None:
+        sp_query = sp_query.where(Supplier.id == supplier_id)
+    for payable, invoice, supplier in db.session.execute(sp_query):
         outstanding = payable.amount - payable.paid_amount
-        if outstanding <= 0:
+        if status_filter == "outstanding" and outstanding <= 0:
             continue
-        due = claim.expense_date
-        days = (asof - due).days
-        category = "missing-due-date" if due is None else next(
-            (name for name, low, high in buckets if high is None and days >= low)
-            if days >= 91
-            else (name for name, low, high in buckets if low <= days <= high),
-            "current",
-        )
-        rows.append(
-            {
-                "source": "expense",
-                "source_id": str(claim.id),
-                "original": str(payable.amount),
-                "settled": str(payable.paid_amount),
-                "outstanding": str(outstanding),
-                "due_date": due.isoformat(),
-                "aging_category": category,
-                "as_of": asof.isoformat(),
-            }
-        )
-    for payable in db.session.scalars(
-        select(EmployeePayable).join(PayrollRecord).where(
-            PayrollRecord.organization_id == actor.organization_id
-        )
-    ):
-        outstanding = payable.amount - payable.paid_amount
-        if outstanding <= 0:
+        if status_filter == "settled" and outstanding > 0:
             continue
-        period = db.session.get(PayrollPeriod, db.session.get(PayrollRecord, payable.payroll_id).period_id)
-        due = period.end_date if period else None
-        days = (asof - due).days if due else None
-        category = "missing-due-date" if days is None else (
-            "current" if days <= 30 else "31-60" if days <= 60 else "61-90" if days <= 90 else "over-90"
-        )
-        rows.append({
-            "source": "payroll",
-            "source_id": str(payable.payroll_id),
+        due = invoice.due_date
+        days = (as_of - due).days if due else None
+        bucket = _aging_bucket(days)
+        if bucket_filter and bucket != bucket_filter:
+            continue
+        ap_counts[bucket] = ap_counts.get(bucket, 0) + 1
+        ap_total += outstanding
+        items.append({
+            "source": "supplier",
+            "source_id": str(invoice.id),
+            "invoice_id": str(invoice.id),
+            "supplier_id": str(supplier.id),
+            "supplier_name": supplier.name,
+            "supplier_code": supplier.code,
+            "reference": invoice.reference,
             "original": str(payable.amount),
             "settled": str(payable.paid_amount),
             "outstanding": str(outstanding),
             "due_date": due.isoformat() if due else None,
             "aging_days": days,
-            "aging_category": category,
-            "as_of": asof.isoformat(),
+            "aging_bucket": bucket,
+            "currency": "INR",
+            "as_of": as_of.isoformat(),
+            "_sort_key": (0, str(invoice.id)),
         })
-    for payable in db.session.scalars(
-        select(SupplierPayable).join(PurchaseInvoice).join(Supplier).where(
-            Supplier.organization_id == actor.organization_id
-        )
-    ):
+    # --- Accounts Payable: Employee Payables ---
+    ep_query = (
+        select(EmployeePayable, PayrollRecord, PayrollPeriod, EmployeeProfile)
+        .join(PayrollRecord, PayrollRecord.id == EmployeePayable.payroll_id)
+        .join(PayrollPeriod, PayrollPeriod.id == PayrollRecord.period_id)
+        .join(EmployeeProfile, EmployeeProfile.id == PayrollRecord.employee_id)
+        .where(PayrollRecord.organization_id == actor.organization_id)
+    )
+    if branch_id is not None:
+        ep_query = ep_query.where(EmployeeProfile.branch_id == branch_id)
+    for payable, record, period, profile in db.session.execute(ep_query):
         outstanding = payable.amount - payable.paid_amount
-        if outstanding <= 0:
+        if status_filter == "outstanding" and outstanding <= 0:
             continue
-        invoice = db.session.get(PurchaseInvoice, payable.invoice_id)
-        due = None
-        days = None
-        rows.append({
-            "source": "supplier",
-            "source_id": str(invoice.id),
+        if status_filter == "settled" and outstanding > 0:
+            continue
+        due = period.end_date
+        days = (as_of - due).days if due else None
+        bucket = _aging_bucket(days)
+        if bucket_filter and bucket != bucket_filter:
+            continue
+        ap_counts[bucket] = ap_counts.get(bucket, 0) + 1
+        ap_total += outstanding
+        items.append({
+            "source": "payroll",
+            "source_id": str(record.id),
+            "payroll_id": str(record.id),
+            "employee_id": str(profile.id),
+            "employee_name": profile.name,
+            "employee_code": profile.code,
             "original": str(payable.amount),
             "settled": str(payable.paid_amount),
             "outstanding": str(outstanding),
-            "due_date": None,
-            "aging_days": None,
-            "aging_category": "missing-due-date",
-            "as_of": asof.isoformat(),
+            "due_date": due.isoformat() if due else None,
+            "aging_days": days,
+            "aging_bucket": bucket,
+            "currency": "INR",
+            "as_of": as_of.isoformat(),
+            "_sort_key": (1, str(record.id)),
         })
-    for customer in db.session.scalars(
-        select(Customer).where(Customer.organization_id == actor.organization_id)
-    ):
-        invoice_total = db.session.scalar(
-            select(func.coalesce(func.sum(SalesInvoice.amount), 0))
-            .join(SalesOrder)
-            .where(SalesOrder.customer_id == customer.id)
-        )
-        allocated = db.session.scalar(
-            select(func.coalesce(func.sum(ReceivableAllocation.amount), 0))
-            .join(SalesInvoice)
-            .join(SalesOrder)
-            .where(SalesOrder.customer_id == customer.id)
-        )
-        outstanding = invoice_total - allocated
-        if outstanding <= 0:
+    # --- Accounts Payable: Farmer Payables ---
+    fp_query = (
+        select(FarmerPayable, CollectionDraft, Farmer)
+        .join(CollectionDraft, CollectionDraft.id == FarmerPayable.collection_id)
+        .join(Farmer, Farmer.id == CollectionDraft.farmer_id)
+        .where(CollectionDraft.organization_id == actor.organization_id)
+    )
+    if branch_id is not None:
+        fp_query = fp_query.where(CollectionDraft.branch_id == branch_id)
+    farmer_paid = (
+        select(SettlementAllocation.payable_id, func.sum(SettlementAllocation.amount))
+        .where(SettlementAllocation.paid_at.is_not(None))
+        .group_by(SettlementAllocation.payable_id)
+        .subquery()
+    )
+    fp_query = fp_query.outerjoin(
+        farmer_paid, farmer_paid.c.payable_id == FarmerPayable.id
+    )
+    for payable, draft, farmer, paid in db.session.execute(fp_query):
+        paid_amount = paid or Decimal(0)
+        outstanding = payable.amount - paid_amount
+        if status_filter == "outstanding" and outstanding <= 0:
             continue
-        rows.append({
-            "source": "customer",
-            "source_id": str(customer.id),
-            "original": str(invoice_total),
-            "settled": str(allocated),
+        if status_filter == "settled" and outstanding > 0:
+            continue
+        due = draft.business_date
+        days = (as_of - due).days if due else None
+        bucket = _aging_bucket(days)
+        if bucket_filter and bucket != bucket_filter:
+            continue
+        ap_counts[bucket] = ap_counts.get(bucket, 0) + 1
+        ap_total += outstanding
+        items.append({
+            "source": "farmer",
+            "source_id": str(draft.id),
+            "collection_id": str(draft.id),
+            "farmer_id": str(farmer.id),
+            "farmer_name": farmer.name,
+            "farmer_code": farmer.code,
+            "original": str(payable.amount),
+            "settled": str(paid_amount),
             "outstanding": str(outstanding),
-            "due_date": None,
-            "aging_days": None,
-            "aging_category": "missing-due-date",
-            "as_of": asof.isoformat(),
+            "due_date": due.isoformat() if due else None,
+            "aging_days": days,
+            "aging_bucket": bucket,
+            "currency": "INR",
+            "as_of": as_of.isoformat(),
+            "_sort_key": (3, str(draft.id)),
         })
-    return serialized({"items": rows, "missing_due_date_category": "missing-due-date", "mode": "synthetic"})
+    # --- Accounts Receivable: Customer Invoices ---
+    ar_query = (
+        select(SalesInvoice, SalesOrder, Customer)
+        .join(SalesOrder, SalesOrder.id == SalesInvoice.order_id)
+        .join(Customer, Customer.id == SalesOrder.customer_id)
+        .where(Customer.organization_id == actor.organization_id)
+    )
+    if customer_id is not None:
+        ar_query = ar_query.where(Customer.id == customer_id)
+    invoice_allocated = (
+        select(ReceivableAllocation.invoice_id, func.sum(ReceivableAllocation.amount))
+        .group_by(ReceivableAllocation.invoice_id)
+        .subquery()
+    )
+    ar_query = ar_query.outerjoin(
+        invoice_allocated, invoice_allocated.c.invoice_id == SalesInvoice.id
+    )
+    for invoice, order, customer, allocated in db.session.execute(ar_query):
+        allocated_amount = allocated or Decimal(0)
+        outstanding = invoice.amount - allocated_amount
+        if status_filter == "outstanding" and outstanding <= 0:
+            continue
+        if status_filter == "settled" and outstanding > 0:
+            continue
+        due = invoice.due_date
+        days = (as_of - due).days if due else None
+        bucket = _aging_bucket(days)
+        if bucket_filter and bucket != bucket_filter:
+            continue
+        ar_counts[bucket] = ar_counts.get(bucket, 0) + 1
+        ar_total += outstanding
+        items.append({
+            "source": "customer",
+            "source_id": str(invoice.id),
+            "invoice_id": str(invoice.id),
+            "customer_id": str(customer.id),
+            "customer_name": customer.name,
+            "customer_code": customer.code,
+            "order_id": str(order.id),
+            "reference": order.reference,
+            "original": str(invoice.amount),
+            "settled": str(allocated_amount),
+            "outstanding": str(outstanding),
+            "due_date": due.isoformat() if due else None,
+            "aging_days": days,
+            "aging_bucket": bucket,
+            "currency": "INR",
+            "as_of": as_of.isoformat(),
+            "_sort_key": (4, str(invoice.id)),
+        })
+
+    # --- Deterministic ordering ---
+    items.sort(key=lambda it: it.pop("_sort_key"))
+
+    # --- Stable cursor pagination ---
+    if after_id is not None:
+        found = False
+        paginated = []
+        for it in items:
+            if found:
+                paginated.append(it)
+            elif it["source_id"] == str(after_id):
+                found = True
+        items = paginated
+
+    has_more = len(items) > limit
+    page_items = items[:limit]
+    next_cursor = page_items[-1]["source_id"] if has_more else None
+
+    result_items = []
+    for it in page_items:
+        result_items.append({k: v for k, v in it.items() if not k.startswith("_")})
+
+    ap_bucket_totals = {}
+    ar_bucket_totals = {}
+    for name in ("not_yet_due", "1-30", "31-60", "61-90", "over_90", "no_due_date"):
+        ap_bucket_totals[name] = ap_counts.get(name, 0)
+        ar_bucket_totals[name] = ar_counts.get(name, 0)
+
+    return serialized({
+        "data": {
+            "as_of": as_of.isoformat(),
+            "currency": "INR",
+            "summary": {
+                "accounts_payable": {
+                    "outstanding": str(ap_total),
+                    "item_count": sum(ap_counts.values()),
+                    "buckets": ap_bucket_totals,
+                },
+                "accounts_receivable": {
+                    "outstanding": str(ar_total),
+                    "item_count": sum(ar_counts.values()),
+                    "buckets": ar_bucket_totals,
+                },
+                "total_outstanding": str(ap_total + ar_total),
+            },
+            "items": result_items,
+            "next_cursor": next_cursor,
+        }
+    })
 
 
 @accounting_enterprise.post("/bank-statements")
