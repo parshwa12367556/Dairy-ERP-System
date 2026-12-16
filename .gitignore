@@ -12,3 +12,5 @@ dist/
 
 !.env.example
 .ruff_cache/
+.freebuff/
+.github/

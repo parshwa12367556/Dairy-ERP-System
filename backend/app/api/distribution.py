@@ -548,7 +548,7 @@ def dispatch(_session, actor, id):
     return serialized(order_data(row), entity=row)
 
 
-def invoice(actor, order):
+def invoice(actor, order, due_date=None):
     if not current_app.config["DISTRIBUTION_DEV_POSTING"]:
         abort(409, description="Synthetic revenue recognition is disabled")
     accounts = set(
@@ -573,7 +573,11 @@ def invoice(actor, order):
             credit=order.total,
         )
     )
-    db.session.add(SalesInvoice(order_id=order.id, journal_id=journal.id, amount=order.total))
+    db.session.add(
+        SalesInvoice(
+            order_id=order.id, journal_id=journal.id, amount=order.total, due_date=due_date
+        )
+    )
 
 
 def assigned_delivery(actor, row, action):
@@ -608,10 +612,11 @@ def delivery_result(_session, actor, id):
     precondition(row)
     if row.status != "sent" or row.delivery_on > business_today():
         abort(409)
-    values = body({"outcome", "evidence"}, {"outcome", "evidence"})
+    values = body({"outcome", "evidence", "due_date"}, {"outcome", "evidence"})
     outcome = values["outcome"]
     if outcome not in ("confirmed", "failed", "skipped"):
         abort(422)
+    due_date = business_date(values["due_date"]) if "due_date" in values else None
     if outcome == "confirmed":
         customer = customer_for(actor, row.customer_id)
         subscription = (
@@ -626,7 +631,7 @@ def delivery_result(_session, actor, id):
             )
             if not eligible(batch):
                 abort(409, description="Delivery stock is on hold or expired")
-        invoice(actor, row)
+        invoice(actor, row, due_date)
     row.status, row.delivered_at, row.evidence = outcome, now(), text_value(values["evidence"], 240)
     event(actor, "subscriptions.delivery." + outcome, "sales_order", id)
     commit()

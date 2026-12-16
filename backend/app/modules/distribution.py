@@ -216,6 +216,7 @@ class SalesInvoice(Entity, db.Model):
     order_id: Mapped[UUID] = mapped_column(ForeignKey("sales_orders.id"), unique=True)
     journal_id: Mapped[UUID] = mapped_column(ForeignKey("journal_entries.id"), unique=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    due_date: Mapped[date | None] = mapped_column()
 
 
 class CustomerRequest(Entity, db.Model):

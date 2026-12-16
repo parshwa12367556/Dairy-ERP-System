@@ -187,6 +187,7 @@ class PurchaseInvoice(Entity, db.Model):
     receipt_id: Mapped[UUID] = mapped_column(ForeignKey("goods_receipts.id"), unique=True)
     reference: Mapped[str] = mapped_column(String(80))
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    due_date: Mapped[date | None] = mapped_column()
 
 
 class SupplierPayable(Entity, db.Model):

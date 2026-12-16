@@ -1562,9 +1562,17 @@ def receipt_create(_session, actor):
 def invoice_create(_session, actor):
     require_module(actor, "M11", "create")
     values = body(
-        {"receipt_id", "supplier_id", "reference", "amount"},
+        {"receipt_id", "supplier_id", "reference", "amount", "due_date"},
         {"receipt_id", "supplier_id", "reference", "amount"},
     )
+    due_date = None
+    if "due_date" in values:
+        try:
+            due_date = date.fromisoformat(values["due_date"])
+        except (TypeError, ValueError):
+            abort(422)
+        if due_date.isoformat() != values["due_date"]:
+            abort(422)
     receipt = db.session.scalar(
         select(GoodsReceipt)
         .where(GoodsReceipt.id == typed_id(values["receipt_id"]))
@@ -1586,6 +1594,7 @@ def invoice_create(_session, actor):
         receipt_id=receipt.id,
         reference=text_value(values["reference"], 80),
         amount=amount,
+        due_date=due_date,
     )
     db.session.add(invoice)
     try:

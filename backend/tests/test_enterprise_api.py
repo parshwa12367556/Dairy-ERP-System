@@ -965,6 +965,8 @@ def test_financial_contract_authenticated_generated_requests(auth_app):
                     query_string=case.query, base_url="https://localhost",
                 )
                 allowed = {400, 403, 404, 409, 422, 428} if token_value else {401}
+                if operation.path == "/accounting/aging" and token_value:
+                    allowed = allowed | {200}
                 assert actual.status_code in allowed, (operation.path, actual.json)
                 case.validate_response(
                     Response.from_wsgi(actual),
@@ -977,5 +979,5 @@ def test_financial_contract_authenticated_generated_requests(auth_app):
 
     for result in schema.get_all_operations():
         exercise(result.ok())
-    assert len(results) == 15
+    assert len(results) == 16
     assert all(counts == {"authenticated": 5, "unauthenticated": 5} for counts in results.values())
