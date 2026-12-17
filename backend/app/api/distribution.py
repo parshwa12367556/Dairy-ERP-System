@@ -31,6 +31,7 @@ from app.core.finance_posting import (
 from app.core.settlement_policy import business_today
 from app.extensions import db
 from app.modules.auth import Account
+from app.modules.chilling import Facility
 from app.modules.distribution import (
     CreditRequest,
     Customer,
@@ -548,6 +549,16 @@ def dispatch(_session, actor, id):
     return serialized(order_data(row), entity=row)
 
 
+def order_branch_id(actor, order):
+    route = db.session.get(TransportRoute, order.route_id)
+    if not route or route.organization_id != actor.organization_id:
+        abort(409, description="Sales route organization is invalid")
+    facility = db.session.get(Facility, route.origin_facility_id)
+    if not facility:
+        abort(409, description="Sales origin facility is missing")
+    return facility.branch_id
+
+
 def invoice(actor, order, due_date=None):
     if not current_app.config["DISTRIBUTION_DEV_POSTING"]:
         abort(409, description="Synthetic revenue recognition is disabled")
@@ -565,6 +576,7 @@ def invoice(actor, order, due_date=None):
     journal = add_journal(
         JournalEntry(
             organization_id=actor.organization_id,
+            branch_id=order_branch_id(actor, order),
             period_id=period.id,
             source_key="sales:" + str(order.id),
             debit_account="customer_receivable",

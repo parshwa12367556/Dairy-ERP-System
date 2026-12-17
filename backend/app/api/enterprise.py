@@ -1,10 +1,12 @@
+import hashlib
 import json
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, request
+from flask import Blueprint, Response, abort, request
 from sqlalchemy import String, func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -12,7 +14,7 @@ from app.api.directory_validation import body, precondition, text_value, typed_i
 from app.api.milk_common import business_date, decimal_value, event, serialized
 from app.api.supply_common import page
 from app.core.aging_report import build_aging_report
-from app.core.auth_lifecycle import authenticated
+from app.core.auth_lifecycle import audit, authenticated
 from app.core.directory_policy import policy
 from app.core.finance_posting import (
     customer_allocated_amount,
@@ -20,14 +22,17 @@ from app.core.finance_posting import (
     open_period,
 )
 from app.core.payment_simulator import DurableLiabilityProvider, SyntheticReceiptProvider
+from app.core.report_exports import MAX_REPORT_ROWS
 from app.extensions import db
-from app.modules.auth import Account
-from app.modules.branches import Organization
+from app.modules.auth import Account, SecurityAudit
+from app.modules.branches import Branch, Organization
+from app.modules.collections import CollectionDraft
 from app.modules.distribution import Customer, SalesInvoice, SalesOrder
 from app.modules.enterprise import (
     AccountingPeriodCloseRequest,
     AttendanceCorrection,
     AttendanceRecord,
+    BankAccount,
     BankReconciliation,
     BankReconciliationMatch,
     BankStatementDraft,
@@ -49,9 +54,13 @@ from app.modules.enterprise import (
     PayrollPeriod,
     PayrollRecord,
     ReceivableAllocation,
+    ReportExportJob,
     SalaryStructureVersion,
 )
+from app.modules.farmers import Farmer
 from app.modules.finance import AccountingPeriod, LedgerAccount
+from app.modules.pricing import CollectionPriceSnapshot
+from app.modules.settlements import FarmerSettlement
 from app.modules.supply import (
     GoodsReceipt,
     PurchaseInvoice,
@@ -88,8 +97,12 @@ def permit(actor, module, action, roles):
     gate(actor)
     grants = policy().grants
     if actor.role_code not in roles or action not in grants.get((actor.role_code, module), ()):
+        audit(actor.id, actor.id, "financial.access.denied")
+        db.session.commit()
         abort(403)
     if not policy().assigned(actor.id, "L02", actor.organization_id):
+        audit(actor.id, actor.id, "financial.scope.denied")
+        db.session.commit()
         abort(403)
 
 
@@ -963,8 +976,27 @@ def settle_liability(actor, row, recipient, reconcile):
     row.status = "settled"
     row.evidence = evidence_record
     period = open_period(actor.organization_id)
+    branch_id = None
+    if row.source_kind == "expense":
+        claim = db.session.get(ExpenseClaim, row.source_id)
+        branch_id = claim.branch_id if claim else None
+    elif row.source_kind == "payroll":
+        record = db.session.get(PayrollRecord, row.source_id)
+        if record:
+            employee = db.session.get(EmployeeProfile, record.employee_id)
+            branch_id = employee.branch_id if employee else None
+    elif row.source_kind == "supplier":
+        requisition = db.session.scalar(
+            select(PurchaseRequest.branch_id)
+            .join(PurchaseOrder, PurchaseOrder.requisition_id == PurchaseRequest.id)
+            .join(GoodsReceipt, GoodsReceipt.order_id == PurchaseOrder.id)
+            .join(PurchaseInvoice, PurchaseInvoice.receipt_id == GoodsReceipt.id)
+            .where(PurchaseInvoice.id == row.source_id)
+        )
+        branch_id = requisition
     add_journal(JournalEntry(
         organization_id=actor.organization_id,
+        branch_id=branch_id,
         period_id=period.id,
         source_key="liability-settlement:" + str(row.id),
         debit_account=debit,
@@ -1487,11 +1519,77 @@ def aging_summary(_session, actor):
     return serialized(build_aging_report(actor, request.args))
 
 
+@accounting_enterprise.get("/bank-accounts")
+@authenticated()
+def bank_account_list(_session, actor):
+    permit(actor, "M14", "read", {"R01", "R02", "R06", "R12"})
+    query = select(BankAccount).where(
+        BankAccount.organization_id == actor.organization_id,
+        BankAccount.status == "active",
+    )
+    return serialized([
+        {
+            "id": str(row.id),
+            "name": row.name,
+            "account_reference": row.account_reference,
+            "branch_id": str(row.branch_id) if row.branch_id else None,
+            "currency": row.currency,
+            "status": row.status,
+        }
+        for row in db.session.scalars(page(query, BankAccount))
+    ])
+
+
+@accounting_enterprise.post("/bank-accounts")
+@authenticated(fresh=True)
+def bank_account_create(_session, actor):
+    permit(actor, "M14", "create", {"R01", "R06"})
+    values = body(
+        {"name", "account_reference"},
+        {"name", "account_reference"},
+    )
+    branch_id = None
+    if "branch_id" in values:
+        branch_id = typed_id(values["branch_id"])
+        from app.modules.branches import Branch
+        branch = db.session.scalar(
+            select(Branch.id).where(
+                Branch.id == branch_id,
+                Branch.organization_id == actor.organization_id,
+            )
+        )
+        if not branch:
+            abort(404)
+    account = BankAccount(
+        organization_id=actor.organization_id,
+        branch_id=branch_id,
+        name=text_value(values["name"], 120),
+        account_reference=text_value(values["account_reference"], 80),
+        currency="INR",
+        status="active",
+    )
+    db.session.add(account)
+    try:
+        db.session.flush()
+    except IntegrityError:
+        db.session.rollback()
+        abort(409, description="Duplicate bank account reference")
+    event(actor, "bank.account.create", "bank_account", account.id)
+    db.session.commit()
+    return serialized({"id": str(account.id), "status": account.status}, 201, account)
+
+
 @accounting_enterprise.post("/bank-statements")
 @authenticated(fresh=True)
 def bank_statement_create(_session, actor):
     permit(actor, "M14", "create", {"R01", "R06"})
-    values = body({"period_id", "reference"}, {"period_id", "reference"})
+    values = body(
+        {
+            "period_id", "reference", "account_id", "opening_balance", "closing_balance",
+            "statement_start", "statement_end", "import_adapter", "import_evidence",
+        },
+        {"period_id", "reference", "account_id", "opening_balance", "closing_balance"},
+    )
     period = db.session.scalar(
         select(AccountingPeriod).where(
             AccountingPeriod.id == typed_id(values["period_id"]),
@@ -1500,10 +1598,68 @@ def bank_statement_create(_session, actor):
     )
     if not period:
         abort(404)
+    if period.closed:
+        abort(409, description="Accounting period is closed")
+    account = db.session.scalar(
+        select(BankAccount).where(
+            BankAccount.id == typed_id(values["account_id"]),
+            BankAccount.organization_id == actor.organization_id,
+            BankAccount.status == "active",
+        )
+    )
+    if not account:
+        abort(404)
+    opening = decimal_value(values["opening_balance"])
+    closing = decimal_value(values["closing_balance"])
+    if opening < 0 or closing < 0:
+        abort(422)
+    statement_start = values.get("statement_start")
+    statement_end = values.get("statement_end")
+    parsed_start = business_date(statement_start) if statement_start else None
+    parsed_end = business_date(statement_end) if statement_end else None
+    if parsed_start and parsed_end and parsed_end < parsed_start:
+        abort(422)
+    evidence = (
+        text_value(values["import_evidence"], 240)
+        if values.get("import_evidence")
+        else ""
+    )
+    adapter = text_value(values.get("import_adapter", "synthetic-json-v1"), 80)
+    canonical = json.dumps(
+        {
+            "account_id": str(account.id),
+            "period_id": str(period.id),
+            "reference": text_value(values["reference"], 80),
+            "opening": str(opening),
+            "closing": str(closing),
+            "start": parsed_start.isoformat() if parsed_start else None,
+            "end": parsed_end.isoformat() if parsed_end else None,
+            "evidence": evidence,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    import_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    existing = db.session.scalar(
+        select(BankStatementDraft.id).where(
+            BankStatementDraft.organization_id == actor.organization_id,
+            BankStatementDraft.import_hash == import_hash,
+        )
+    )
+    if existing:
+        abort(409, description="Duplicate statement import")
     row = BankStatementDraft(
         organization_id=actor.organization_id,
         reference=text_value(values["reference"], 80),
         period_id=period.id,
+        account_id=account.id,
+        opening_balance=opening,
+        closing_balance=closing,
+        statement_start=parsed_start,
+        statement_end=parsed_end,
+        import_adapter=adapter,
+        import_evidence=evidence or None,
+        import_hash=import_hash,
         submitted_by=actor.id,
     )
     db.session.add(row)
@@ -1527,22 +1683,65 @@ def bank_transaction_create(_session, actor, id):
         abort(404)
     if statement.status != "draft":
         abort(409)
-    values = body({"reference", "amount", "currency"}, {"reference", "amount"})
+    values = body(
+        {
+            "reference", "amount", "currency", "transaction_date", "direction",
+            "line_number", "evidence", "source_kind", "source_id",
+        },
+        {"reference", "amount"},
+    )
     amount = decimal_value(values["amount"])
     currency = values.get("currency", "INR")
     if amount < 0 or amount != amount.quantize(Decimal("0.0001")) or currency != "INR":
         abort(422)
+    transaction_date = values.get("transaction_date")
+    parsed_date = business_date(transaction_date) if transaction_date else None
+    direction = values.get("direction", "unknown")
+    if direction not in {"incoming", "outgoing", "unknown"}:
+        abort(422)
+    line_number = values.get("line_number")
+    if line_number is not None and (type(line_number) is not int or line_number <= 0):
+        abort(422)
+    if line_number is not None:
+        found = db.session.scalar(
+            select(BankTransaction.id).where(
+                BankTransaction.statement_id == statement.id,
+                BankTransaction.line_number == line_number,
+            )
+        )
+        if found:
+            abort(409, description="Duplicate statement line")
+    source_kind = values.get("source_kind")
+    if source_kind is not None and source_kind not in {
+        "customer_receipt", "liability_settlement", "payment_request",
+        "journal", "unclassified",
+    }:
+        abort(422)
+    source_id = typed_id(values["source_id"]) if values.get("source_id") else None
     row = BankTransaction(
         statement_id=statement.id,
         reference=text_value(values["reference"], 80),
         amount=amount,
         currency="INR",
+        transaction_date=parsed_date,
+        direction=direction,
+        line_number=line_number,
+        original_evidence=text_value(values["evidence"], 240) if values.get("evidence") else None,
+        source_kind=source_kind,
+        source_id=source_id,
     )
     db.session.add(row)
     db.session.flush()
     event(actor, "bank.transaction.create", "bank_transaction", row.id)
     db.session.commit()
-    return serialized({"id": str(row.id), "status": row.status}, 201)
+    return serialized({
+        "id": str(row.id),
+        "status": row.status,
+        "reference": row.reference,
+        "amount": str(row.amount),
+        "direction": row.direction,
+        "transaction_date": row.transaction_date.isoformat() if row.transaction_date else None,
+    }, 201)
 
 
 @accounting_enterprise.post("/bank-statements/<uuid:id>/approve")
@@ -1570,7 +1769,10 @@ def bank_statement_approve(_session, actor, id):
 @authenticated(fresh=True)
 def bank_reconciliation_create(_session, actor):
     permit(actor, "M14", "create", {"R01", "R06"})
-    values = body({"period_id", "reference", "evidence"}, {"period_id", "reference", "evidence"})
+    values = body(
+        {"period_id", "reference", "evidence", "account_id", "branch_id"},
+        {"period_id", "reference", "evidence", "account_id"},
+    )
     period = db.session.scalar(
         select(AccountingPeriod).where(
             AccountingPeriod.id == typed_id(values["period_id"]),
@@ -1579,10 +1781,37 @@ def bank_reconciliation_create(_session, actor):
     )
     if not period:
         abort(404)
+    if period.closed:
+        abort(409, description="Accounting period is closed")
+    account = db.session.scalar(
+        select(BankAccount).where(
+            BankAccount.id == typed_id(values["account_id"]),
+            BankAccount.organization_id == actor.organization_id,
+            BankAccount.status == "active",
+        )
+    )
+    if not account:
+        abort(404)
+    branch_id = None
+    if "branch_id" in values:
+        branch_id = typed_id(values["branch_id"])
+        from app.modules.branches import Branch
+        branch = db.session.scalar(
+            select(Branch.id).where(
+                Branch.id == branch_id,
+                Branch.organization_id == actor.organization_id,
+            )
+        )
+        if not branch:
+            abort(404)
+        if account.branch_id and account.branch_id != branch_id:
+            abort(422)
     row = BankReconciliation(
         organization_id=actor.organization_id,
         reference=text_value(values["reference"], 80),
         period_id=period.id,
+        account_id=account.id,
+        branch_id=branch_id or account.branch_id,
         requested_by=actor.id,
         evidence=text_value(values["evidence"], 240),
     )
@@ -1605,21 +1834,37 @@ def bank_reconciliation_match(_session, actor, id):
     )
     if not reconciliation or reconciliation.state != "draft":
         abort(409)
-    values = body({"transaction_id", "operation_id", "amount", "journal_id"}, {"transaction_id", "operation_id", "amount"})
+    period = db.session.scalar(
+        select(AccountingPeriod).where(
+            AccountingPeriod.id == reconciliation.period_id,
+            AccountingPeriod.organization_id == actor.organization_id,
+        )
+    )
+    if not period or period.closed:
+        abort(409)
+    values = body(
+        {"transaction_id", "operation_id", "amount", "journal_id", "source_kind", "source_id"},
+        {"transaction_id", "operation_id", "amount"},
+    )
     transaction = db.session.scalar(
         select(BankTransaction).join(BankStatementDraft).where(
             BankTransaction.id == typed_id(values["transaction_id"]),
             BankStatementDraft.organization_id == actor.organization_id,
             BankStatementDraft.period_id == reconciliation.period_id,
+            BankStatementDraft.account_id == reconciliation.account_id,
         ).with_for_update()
     )
     if not transaction:
         abort(404)
     amount = decimal_value(values["amount"])
-    if amount != transaction.amount or amount != amount.quantize(Decimal("0.0001")):
+    if amount <= 0 or amount != amount.quantize(Decimal("0.0001")):
         abort(422)
-    if transaction.status != "unmatched":
+    if transaction.status not in {"unmatched", "matched"}:
         abort(409)
+    if transaction.matched_amount >= transaction.amount:
+        abort(409)
+    if transaction.matched_amount + amount > transaction.amount:
+        abort(422)
     operation = typed_id(values["operation_id"])
     if db.session.scalar(
         select(BankReconciliationMatch.id).where(
@@ -1628,15 +1873,89 @@ def bank_reconciliation_match(_session, actor, id):
         )
     ):
         abort(409)
-    transaction.status = "matched"
+    if db.session.scalar(
+        select(BankReconciliationMatch.id).where(
+            BankReconciliationMatch.reconciliation_id == id,
+            BankReconciliationMatch.transaction_id == transaction.id,
+        )
+    ):
+        abort(409)
+    source_kind = values.get("source_kind")
+    if source_kind is not None and source_kind not in {
+        "customer_receipt", "liability_settlement", "payment_request",
+        "journal", "unclassified",
+    }:
+        abort(422)
+    source_id = typed_id(values["source_id"]) if values.get("source_id") else None
+    if source_kind == "customer_receipt" and source_id:
+        found = db.session.scalar(
+            select(CustomerReceipt.id).where(
+                CustomerReceipt.id == source_id,
+                CustomerReceipt.organization_id == actor.organization_id,
+                CustomerReceipt.status == "verified",
+            )
+        )
+        if not found:
+            abort(404)
+    if source_kind == "journal" and source_id:
+        from app.modules.intake_ledger import JournalEntry
+        found = db.session.scalar(
+            select(JournalEntry.id).where(
+                JournalEntry.id == source_id,
+                JournalEntry.organization_id == actor.organization_id,
+                JournalEntry.period_id == reconciliation.period_id,
+            )
+        )
+        if not found:
+            abort(404)
+    journal_id = typed_id(values["journal_id"]) if "journal_id" in values else None
+    if journal_id:
+        from app.modules.intake_ledger import JournalEntry
+        found = db.session.scalar(
+            select(JournalEntry.id).where(
+                JournalEntry.id == journal_id,
+                JournalEntry.organization_id == actor.organization_id,
+                JournalEntry.period_id == reconciliation.period_id,
+            )
+        )
+        if not found:
+            abort(404)
+    transaction.matched_amount += amount
+    transaction.status = "matched" if transaction.matched_amount == transaction.amount else "unmatched"
     row = BankReconciliationMatch(
         reconciliation_id=id,
         operation_id=operation,
-        journal_id=typed_id(values["journal_id"]) if "journal_id" in values else None,
+        transaction_id=transaction.id,
+        source_kind=source_kind,
+        source_id=source_id,
+        journal_id=journal_id,
         amount=amount,
     )
     db.session.add(row)
     db.session.flush()
+    reconciliation.version += 1
+    reconciliation.matching_digest = hashlib.sha256(
+        json.dumps(
+            {
+                "matches": [
+                    {
+                        "transaction_id": str(match.transaction_id),
+                        "operation_id": str(match.operation_id),
+                        "amount": str(match.amount),
+                    }
+                    for match in db.session.scalars(
+                        select(BankReconciliationMatch).where(
+                            BankReconciliationMatch.reconciliation_id == reconciliation.id
+                        ).order_by(BankReconciliationMatch.created_at)
+                    )
+                ],
+                "period_id": str(reconciliation.period_id),
+                "account_id": str(reconciliation.account_id),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
     event(actor, "bank.reconciliation.match", "bank_reconciliation_match", row.id)
     db.session.commit()
     return serialized({"id": str(row.id), "status": "matched"}, 201)
@@ -1655,6 +1974,14 @@ def bank_reconciliation_approve(_session, actor, id):
     if not reconciliation:
         abort(404)
     precondition(reconciliation)
+    period = db.session.scalar(
+        select(AccountingPeriod).where(
+            AccountingPeriod.id == reconciliation.period_id,
+            AccountingPeriod.organization_id == actor.organization_id,
+        )
+    )
+    if not period or period.closed:
+        abort(409)
     if reconciliation.requested_by == actor.id or reconciliation.state != "draft":
         abort(403)
     unresolved = db.session.scalar(
@@ -1663,6 +1990,7 @@ def bank_reconciliation_approve(_session, actor, id):
         .where(
             BankStatementDraft.organization_id == actor.organization_id,
             BankStatementDraft.period_id == reconciliation.period_id,
+            BankStatementDraft.account_id == reconciliation.account_id,
             BankTransaction.status.in_(("unmatched", "disputed")),
         )
     )
@@ -1688,12 +2016,21 @@ def bank_reconciliation_discrepancy(_session, actor, id):
         abort(404)
     if reconciliation.state != "draft":
         abort(409)
+    period = db.session.scalar(
+        select(AccountingPeriod).where(
+            AccountingPeriod.id == reconciliation.period_id,
+            AccountingPeriod.organization_id == actor.organization_id,
+        )
+    )
+    if not period or period.closed:
+        abort(409)
     values = body({"transaction_id", "reason"}, {"transaction_id", "reason"})
     transaction = db.session.scalar(
         select(BankTransaction).join(BankStatementDraft).where(
             BankTransaction.id == typed_id(values["transaction_id"]),
             BankStatementDraft.organization_id == actor.organization_id,
             BankStatementDraft.period_id == reconciliation.period_id,
+            BankStatementDraft.account_id == reconciliation.account_id,
         ).with_for_update()
     )
     if not transaction:
@@ -1701,9 +2038,496 @@ def bank_reconciliation_discrepancy(_session, actor, id):
     if transaction.status != "unmatched":
         abort(409)
     transaction.status = "disputed"
+    reconciliation.version += 1
     event(actor, "bank.reconciliation.discrepancy", "bank_transaction", transaction.id)
     db.session.commit()
     return serialized({"id": str(transaction.id), "status": "disputed"}, 201)
+
+
+@accounting_enterprise.get("/bank-statements")
+@authenticated()
+def bank_statement_list(_session, actor):
+    permit(actor, "M14", "read", {"R01", "R02", "R06", "R12"})
+    query = select(BankStatementDraft).where(
+        BankStatementDraft.organization_id == actor.organization_id
+    )
+    return serialized([
+        {
+            "id": str(row.id),
+            "reference": row.reference,
+            "status": row.status,
+            "account_id": str(row.account_id) if row.account_id else None,
+            "period_id": str(row.period_id),
+            "opening_balance": str(row.opening_balance) if row.opening_balance is not None else None,
+            "closing_balance": str(row.closing_balance) if row.closing_balance is not None else None,
+            "statement_start": row.statement_start.isoformat() if row.statement_start else None,
+            "statement_end": row.statement_end.isoformat() if row.statement_end else None,
+            "import_adapter": row.import_adapter,
+        }
+        for row in db.session.scalars(page(query, BankStatementDraft))
+    ])
+
+
+@accounting_enterprise.get("/bank-reconciliations")
+@authenticated()
+def bank_reconciliation_list(_session, actor):
+    permit(actor, "M14", "read", {"R01", "R02", "R06", "R12"})
+    query = select(BankReconciliation).where(
+        BankReconciliation.organization_id == actor.organization_id
+    )
+    return serialized([
+        {
+            "id": str(row.id),
+            "reference": row.reference,
+            "status": row.state,
+            "period_id": str(row.period_id),
+            "account_id": str(row.account_id) if row.account_id else None,
+            "branch_id": str(row.branch_id) if row.branch_id else None,
+            "version": row.version,
+            "approved": row.approved_by is not None,
+        }
+        for row in db.session.scalars(page(query, BankReconciliation))
+    ])
+
+
+@accounting_enterprise.get("/bank-reconciliations/<uuid:id>/summary")
+@authenticated()
+def bank_reconciliation_summary(_session, actor, id):
+    permit(actor, "M14", "read", {"R01", "R02", "R06", "R12"})
+    reconciliation = db.session.scalar(
+        select(BankReconciliation).where(
+            BankReconciliation.id == id,
+            BankReconciliation.organization_id == actor.organization_id,
+        )
+    )
+    if not reconciliation:
+        abort(404)
+    statements = db.session.scalars(
+        select(BankStatementDraft).where(
+            BankStatementDraft.organization_id == actor.organization_id,
+            BankStatementDraft.period_id == reconciliation.period_id,
+            BankStatementDraft.account_id == reconciliation.account_id,
+        )
+    ).all()
+    transactions = []
+    for statement in statements:
+        transactions.extend(db.session.scalars(
+            select(BankTransaction).where(BankTransaction.statement_id == statement.id)
+        ).all())
+
+    opening = next(
+        (row.opening_balance for row in statements if row.opening_balance is not None),
+        reconciliation.opening_balance,
+    )
+    closing = next(
+        (row.closing_balance for row in statements if row.closing_balance is not None),
+        reconciliation.closing_balance,
+    )
+    matched = sum(
+        (row.matched_amount for row in transactions),
+        Decimal(0),
+    )
+    movement = Decimal(0)
+    unmatched = []
+    disputed = []
+    ambiguous = []
+    for row in transactions:
+        if row.direction == "incoming":
+            movement += row.amount
+        elif row.direction == "outgoing":
+            movement -= row.amount
+        if row.status == "unmatched":
+            unmatched.append({
+                "id": str(row.id),
+                "reference": row.reference,
+                "amount": str(row.amount),
+                "direction": row.direction,
+                "transaction_date": row.transaction_date.isoformat() if row.transaction_date else None,
+            })
+        if row.status == "disputed":
+            disputed.append({
+                "id": str(row.id),
+                "reference": row.reference,
+                "amount": str(row.amount),
+            })
+        match = db.session.scalar(
+            select(BankReconciliationMatch).where(
+                BankReconciliationMatch.reconciliation_id == reconciliation.id,
+                BankReconciliationMatch.transaction_id == row.id,
+            )
+        )
+        if match and (match.source_kind is None or match.source_kind == "unclassified"):
+            ambiguous.append({
+                "id": str(row.id),
+                "reference": row.reference,
+                "amount": str(row.amount),
+            })
+
+    opening_value = Decimal(opening or 0)
+    closing_value = Decimal(closing or 0)
+    difference = closing_value - (opening_value + movement) if closing is not None and opening is not None else None
+    account = db.session.get(BankAccount, reconciliation.account_id) if reconciliation.account_id else None
+    status = "approved" if reconciliation.state == "approved" else "exception" if disputed or unmatched or ambiguous else "reconciled"
+    return serialized({
+        "id": str(reconciliation.id),
+        "reference": reconciliation.reference,
+        "status": status,
+        "reconciliation_status": reconciliation.state,
+        "reconciliation_date": reconciliation.created_at.date().isoformat(),
+        "account": {
+            "id": str(account.id) if account else None,
+            "name": account.name if account else None,
+            "account_reference": account.account_reference if account else None,
+            "branch_id": str(account.branch_id) if account and account.branch_id else str(reconciliation.branch_id) if reconciliation.branch_id else None,
+        },
+        "currency": "INR",
+        "bank_opening_balance": str(opening) if opening is not None else None,
+        "bank_closing_balance": str(closing) if closing is not None else None,
+        "book_opening_balance": None,
+        "book_closing_balance": None,
+        "book_comparison_supported": False,
+        "calculated_movement": str(movement),
+        "matched_total": str(matched),
+        "unmatched_bank_entries": unmatched,
+        "unmatched_book_entries": [],
+        "disputed_entries": disputed,
+        "ambiguous_entries": ambiguous,
+        "difference": str(difference) if difference is not None else None,
+        "approved": reconciliation.approved_by is not None,
+        "version": reconciliation.version,
+    })
+
+
+@reports.get("/audit")
+@authenticated()
+def audit_events(_session, actor):
+    permit(actor, "M19", "read", {"R01", "R12"})
+    query = (
+        select(SecurityAudit)
+        .join(Account, Account.id == SecurityAudit.actor_id)
+        .where(Account.organization_id == actor.organization_id)
+        .order_by(SecurityAudit.created_at.desc())
+    )
+    rows = page(query, SecurityAudit, lookahead=True)
+    limit = int(request.args.get("limit", "50"))
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    return serialized({
+        "items": [
+        {
+            "id": str(row.id),
+            "actor_id": str(row.actor_id),
+            "subject_id": str(row.subject_id),
+            "action": row.action,
+            "resource_type": row.resource_type,
+            "resource_id": str(row.resource_id) if row.resource_id else None,
+            "request_id": row.request_id,
+            "created_at": row.created_at.isoformat(),
+        }
+        for row in rows
+        ],
+        "next_cursor": str(rows[-1].id) if has_more and rows else None,
+    })
+
+
+def report_scope_actor(actor, module, action, roles, branch_id=None):
+    gate(actor)
+    if actor.role_code not in roles or action not in policy().grants.get((actor.role_code, module), ()):
+        audit(actor.id, actor.id, "report.access.denied")
+        db.session.commit()
+        abort(403)
+    if not policy().assigned(actor.id, "L02", actor.organization_id):
+        if actor.role_code == "R03" and branch_id:
+            if not policy().assigned(actor.id, "L03", branch_id):
+                audit(actor.id, actor.id, "report.scope.denied")
+                db.session.commit()
+                abort(403)
+        elif actor.role_code == "R12":
+            if not policy().assigned(actor.id, "L02", actor.organization_id):
+                abort(403)
+        else:
+            abort(403)
+
+
+def collection_report_query(actor):
+    branch_id = typed_id(request.args["branch_id"]) if "branch_id" in request.args else None
+    report_scope_actor(actor, "M05", "read", {"R01", "R02", "R03", "R12"}, branch_id)
+    if branch_id:
+        branch = db.session.scalar(
+            select(Branch).where(
+                Branch.id == branch_id,
+                Branch.organization_id == actor.organization_id,
+            )
+        )
+        if not branch:
+            abort(404)
+        if actor.role_code == "R03" and not policy().assigned(actor.id, "L03", branch_id):
+            abort(403)
+    elif actor.role_code == "R03":
+        abort(422, description="Branch filter is required for Branch Manager reports")
+
+    query = (
+        select(CollectionDraft, Farmer, Branch, CollectionPriceSnapshot)
+        .join(Farmer, CollectionDraft.farmer_id == Farmer.id)
+        .join(Branch, CollectionDraft.branch_id == Branch.id)
+        .outerjoin(CollectionPriceSnapshot, CollectionPriceSnapshot.collection_id == CollectionDraft.id)
+        .where(
+            CollectionDraft.organization_id == actor.organization_id,
+            Farmer.organization_id == actor.organization_id,
+            Branch.organization_id == actor.organization_id,
+        )
+    )
+    if branch_id:
+        query = query.where(CollectionDraft.branch_id == branch_id)
+    if "date" in request.args:
+        query = query.where(CollectionDraft.business_date == business_date(request.args["date"]))
+    if "from_date" in request.args:
+        query = query.where(CollectionDraft.business_date >= business_date(request.args["from_date"]))
+    if "to_date" in request.args:
+        query = query.where(CollectionDraft.business_date <= business_date(request.args["to_date"]))
+    if "status" in request.args:
+        status = request.args["status"]
+        if status not in {"draft", "review", "accepted", "held", "rejected", "finalized"}:
+            abort(422)
+        query = query.where(CollectionDraft.status == status)
+    if "farmer_id" in request.args:
+        farmer_id = typed_id(request.args["farmer_id"])
+        if not db.session.scalar(
+            select(Farmer.id).where(
+                Farmer.id == farmer_id,
+                Farmer.organization_id == actor.organization_id,
+            )
+        ):
+            abort(404)
+        query = query.where(CollectionDraft.farmer_id == farmer_id)
+    return query.order_by(CollectionDraft.created_at.desc(), CollectionDraft.id.desc())
+
+
+def collection_report_rows(query):
+    rows = []
+    for item, farmer, branch, snapshot in db.session.execute(query.limit(MAX_REPORT_ROWS + 1)):
+        rows.append({
+            "id": str(item.id),
+            "receipt_number": item.receipt_number,
+            "collection_date": item.business_date.isoformat(),
+            "branch": branch.name,
+            "branch_id": str(branch.id),
+            "farmer_code": farmer.code,
+            "farmer_name": farmer.name,
+            "shift": item.shift,
+            "milk_type": item.milk_type,
+            "quantity": str(item.quantity),
+            "unit": item.unit,
+            "status": item.status,
+            "fat": str(snapshot.fat) if snapshot else None,
+            "snf": str(snapshot.snf) if snapshot else None,
+            "payable": str(snapshot.amount) if snapshot else None,
+            "rate_snapshot": str(snapshot.rate) if snapshot else None,
+        })
+    return rows
+
+
+@reports.get("/operational/collections")
+@authenticated()
+def collection_operational_report(_session, actor):
+    query = collection_report_query(actor)
+    limit = request.args.get("limit", "50")
+    if not limit.isdecimal() or not 1 <= int(limit) <= 100:
+        abort(422)
+    limit = int(limit)
+    if after := request.args.get("after"):
+        query = query.where(CollectionDraft.id < typed_id(after))
+    rows = collection_report_rows(query.limit(limit + 1))
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    return serialized({
+        "items": rows,
+        "next_cursor": rows[-1]["id"] if has_more and rows else None,
+        "row_count": len(rows),
+    })
+
+
+@reports.get("/operational/collections/export")
+@authenticated()
+def collection_operational_export(_session, actor):
+    if "export" not in policy().grants.get((actor.role_code, "M05"), ()) or actor.role_code not in {"R01", "R02", "R03", "R12"}:
+        audit(actor.id, actor.id, "report.export.denied")
+        db.session.commit()
+        abort(403)
+    query = collection_report_query(actor)
+    rows = collection_report_rows(query.limit(MAX_REPORT_ROWS + 1))
+    if len(rows) > MAX_REPORT_ROWS:
+        abort(422, description="Export exceeds the configured row limit")
+    operation_id = uuid4()
+    filters = {key: request.args[key] for key in request.args if key not in {"limit", "after"}}
+    job = ReportExportJob(
+        organization_id=actor.organization_id,
+        operation_id=operation_id,
+        report_code="milk_collections",
+        filters_json=json.dumps(filters, sort_keys=True, separators=(",", ":")),
+        state="completed",
+        requested_by=actor.id,
+    )
+    db.session.add(job)
+    db.session.flush()
+    audit(actor.id, actor.id, "report.export", resource_type="report_export", resource_id=job.id)
+    db.session.commit()
+
+    headers = [
+        "Collection ID", "Receipt", "Date", "Branch", "Branch ID", "Farmer Code",
+        "Farmer Name", "Shift", "Milk Type", "Quantity", "Unit", "Status",
+        "FAT", "SNF", "Payable", "Rate Snapshot",
+    ]
+    from app.core.report_exports import csv_response
+    csv_rows = [[
+        row["id"], row["receipt_number"], row["collection_date"], row["branch"],
+        row["branch_id"], row["farmer_code"], row["farmer_name"], row["shift"],
+        row["milk_type"], row["quantity"], row["unit"], row["status"], row["fat"],
+        row["snf"], row["payable"], row["rate_snapshot"],
+    ] for row in rows]
+    response = Response(
+        csv_response(headers, csv_rows, "milk_collections.csv"),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="milk_collections.csv"',
+            "Cache-Control": "no-store",
+            "X-Export-Row-Count": str(len(rows)),
+        },
+    )
+    response.headers["Content-Type"] = "text/csv; charset=utf-8"
+    return response
+
+
+def settlement_report_query(actor):
+    branch_id = typed_id(request.args["branch_id"]) if "branch_id" in request.args else None
+    report_scope_actor(actor, "M08", "read", {"R01", "R02", "R03", "R06", "R12"}, branch_id)
+    if branch_id:
+        branch = db.session.scalar(
+            select(Branch).where(
+                Branch.id == branch_id,
+                Branch.organization_id == actor.organization_id,
+            )
+        )
+        if not branch:
+            abort(404)
+        if actor.role_code == "R03" and not policy().assigned(actor.id, "L03", branch_id):
+            abort(403)
+    elif actor.role_code == "R03":
+        abort(422, description="Branch filter is required for Branch Manager reports")
+
+    query = (
+        select(FarmerSettlement, Farmer, Branch)
+        .join(Farmer, Farmer.id == FarmerSettlement.farmer_id)
+        .join(Branch, Branch.id == FarmerSettlement.branch_id)
+        .where(
+            FarmerSettlement.organization_id == actor.organization_id,
+            Farmer.organization_id == actor.organization_id,
+            Branch.organization_id == actor.organization_id,
+        )
+    )
+    if branch_id:
+        query = query.where(FarmerSettlement.branch_id == branch_id)
+    if "status" in request.args:
+        status = request.args["status"]
+        if status not in {
+            "prepared", "submitted", "first_approved", "second_authorized",
+            "execution_authorized", "processing", "reconciliation_required",
+            "failed", "rejected", "posted",
+        }:
+            abort(422)
+        query = query.where(FarmerSettlement.status == status)
+    if "from_date" in request.args:
+        query = query.where(FarmerSettlement.cycle_date >= business_date(request.args["from_date"]))
+    if "to_date" in request.args:
+        query = query.where(FarmerSettlement.cycle_date <= business_date(request.args["to_date"]))
+    return query.order_by(FarmerSettlement.created_at.desc(), FarmerSettlement.id.desc())
+
+
+def settlement_report_rows(query):
+    rows = []
+    for settlement, farmer, branch in db.session.execute(query.limit(MAX_REPORT_ROWS + 1)):
+        rows.append({
+            "id": str(settlement.id),
+            "cycle_date": settlement.cycle_date.isoformat(),
+            "period_start": settlement.period_start.isoformat(),
+            "branch": branch.name,
+            "branch_id": str(branch.id),
+            "farmer_code": farmer.code,
+            "farmer_name": farmer.name,
+            "opening": str(settlement.opening),
+            "earnings": str(settlement.earnings),
+            "amount": str(settlement.amount),
+            "status": settlement.status,
+        })
+    return rows
+
+
+@reports.get("/operational/settlements")
+@authenticated()
+def settlement_operational_report(_session, actor):
+    query = settlement_report_query(actor)
+    limit = request.args.get("limit", "50")
+    if not limit.isdecimal() or not 1 <= int(limit) <= 100:
+        abort(422)
+    limit = int(limit)
+    if after := request.args.get("after"):
+        query = query.where(FarmerSettlement.id < typed_id(after))
+    rows = settlement_report_rows(query.limit(limit + 1))
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    return serialized({
+        "items": rows,
+        "next_cursor": rows[-1]["id"] if has_more and rows else None,
+        "row_count": len(rows),
+    })
+
+
+@reports.get("/operational/settlements/export")
+@authenticated()
+def settlement_operational_export(_session, actor):
+    if "export" not in policy().grants.get((actor.role_code, "M08"), ()) or actor.role_code not in {"R01", "R02", "R03", "R06", "R12"}:
+        audit(actor.id, actor.id, "report.export.denied")
+        db.session.commit()
+        abort(403)
+    query = settlement_report_query(actor)
+    rows = settlement_report_rows(query.limit(MAX_REPORT_ROWS + 1))
+    if len(rows) > MAX_REPORT_ROWS:
+        abort(422, description="Export exceeds the configured row limit")
+    operation_id = uuid4()
+    filters = {key: request.args[key] for key in request.args if key not in {"limit", "after"}}
+    job = ReportExportJob(
+        organization_id=actor.organization_id,
+        operation_id=operation_id,
+        report_code="farmer_settlements",
+        filters_json=json.dumps(filters, sort_keys=True, separators=(",", ":")),
+        state="completed",
+        requested_by=actor.id,
+    )
+    db.session.add(job)
+    db.session.flush()
+    audit(actor.id, actor.id, "report.export", resource_type="report_export", resource_id=job.id)
+    db.session.commit()
+    headers = [
+        "Settlement ID", "Cycle Date", "Period Start", "Branch", "Branch ID",
+        "Farmer Code", "Farmer Name", "Opening", "Earnings", "Amount", "Status",
+    ]
+    from app.core.report_exports import csv_response
+    csv_rows = [[
+        row["id"], row["cycle_date"], row["period_start"], row["branch"], row["branch_id"],
+        row["farmer_code"], row["farmer_name"], row["opening"], row["earnings"],
+        row["amount"], row["status"],
+    ] for row in rows]
+    response = Response(
+        csv_response(headers, csv_rows, "farmer_settlements.csv"),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="farmer_settlements.csv"',
+            "Cache-Control": "no-store",
+            "X-Export-Row-Count": str(len(rows)),
+        },
+    )
+    response.headers["Content-Type"] = "text/csv; charset=utf-8"
+    return response
 
 
 @reports.get("/summary")

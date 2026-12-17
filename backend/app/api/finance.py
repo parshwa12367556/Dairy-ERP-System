@@ -1,16 +1,19 @@
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort
+from flask import Blueprint, abort, request
 from sqlalchemy import case, func, select
 
-from app.api.directory_validation import body, text_value
-from app.api.milk_common import event, serialized
+from app.api.directory_validation import body, text_value, typed_id
+from app.api.milk_common import business_date, event, serialized
 from app.api.settlements import payment_data, settlement_data
 from app.core.auth_lifecycle import authenticated
 from app.core.directory_policy import policy
 from app.core.finance_posting import add_journal, open_period
 from app.core.settlement_policy import can_read, financial_action, synthetic
 from app.extensions import db
+from app.modules.branches import Branch
 from app.modules.collections import CollectionDraft
 from app.modules.farmers import Farmer
 from app.modules.finance import AccountingPeriod, JournalLine, JournalReversalRequest, LedgerAccount
@@ -25,11 +28,83 @@ def ledger_read(actor):
     synthetic(actor)
     p = policy()
     if (
-        actor.role_code not in {"R01", "R02", "R06"}
+        actor.role_code not in {"R01", "R02", "R06", "R12"}
         or "read" not in p.grants.get((actor.role_code, "M14"), ())
-        or not p.assigned(actor.id, "L02", actor.organization_id)
     ):
         abort(403)
+    if actor.role_code != "R12" and not p.assigned(actor.id, "L02", actor.organization_id):
+        abort(403)
+
+
+def report_scope(actor):
+    period_id = typed_id(request.args["period_id"]) if "period_id" in request.args else None
+    branch_id = typed_id(request.args["branch_id"]) if "branch_id" in request.args else None
+    as_of = business_date(request.args["as_of"]) if "as_of" in request.args else None
+    start = business_date(request.args["from_date"]) if "from_date" in request.args else None
+    end = business_date(request.args["to_date"]) if "to_date" in request.args else None
+    if start and end and start > end:
+        abort(422)
+
+    period = None
+    if period_id:
+        period = db.session.scalar(
+            select(AccountingPeriod).where(
+                AccountingPeriod.id == period_id,
+                AccountingPeriod.organization_id == actor.organization_id,
+            )
+        )
+        if not period:
+            abort(404)
+        if start or end:
+            if start and start < period.start_date:
+                abort(422)
+            if end and end > period.end_date:
+                abort(422)
+        start = period.start_date
+        end = period.end_date
+
+    if branch_id:
+        branch = db.session.scalar(
+            select(Branch.id).where(
+                Branch.id == branch_id,
+                Branch.organization_id == actor.organization_id,
+            )
+        )
+        if not branch:
+            abort(404)
+
+    zone = ZoneInfo("Asia/Kolkata")
+    query = (
+        select(JournalLine, JournalEntry)
+        .join(JournalEntry, JournalLine.journal_id == JournalEntry.id)
+        .where(
+            JournalEntry.organization_id == actor.organization_id,
+            JournalLine.journal_id.is_not(None),
+        )
+    )
+    if period_id:
+        query = query.where(JournalEntry.period_id == period_id)
+    if branch_id:
+        query = query.where(JournalEntry.branch_id == branch_id)
+    if as_of:
+        query = query.where(
+            JournalEntry.created_at < datetime.combine(as_of + timedelta(days=1), time.min, zone)
+        )
+    if start:
+        query = query.where(
+            JournalEntry.created_at >= datetime.combine(start, time.min, zone)
+        )
+    if end:
+        query = query.where(
+            JournalEntry.created_at < datetime.combine(end + timedelta(days=1), time.min, zone)
+        )
+    return query, {
+        "period_id": str(period_id) if period_id else None,
+        "branch_id": str(branch_id) if branch_id else None,
+        "as_of": as_of.isoformat() if as_of else None,
+        "from_date": start.isoformat() if start else None,
+        "to_date": end.isoformat() if end else None,
+    }
 
 
 @accounting.get("/accounts")
@@ -105,27 +180,80 @@ def ledger(_session, actor):
 @authenticated()
 def trial(_session, actor):
     ledger_read(actor)
-    line = JournalLine
-    query = (
+    _scoped, filters = report_scope(actor)
+    # Aggregate directly from a scoped line query for deterministic account totals.
+    line_query = (
         select(
-            line.account_code,
-            func.sum(case((line.side == "debit", line.amount), else_=0)),
-            func.sum(case((line.side == "credit", line.amount), else_=0)),
+            JournalLine.account_code,
+            func.sum(case((JournalLine.side == "debit", JournalLine.amount), else_=Decimal(0))),
+            func.sum(case((JournalLine.side == "credit", JournalLine.amount), else_=Decimal(0))),
         )
-        .join(JournalEntry)
+        .join(JournalEntry, JournalLine.journal_id == JournalEntry.id)
         .where(JournalEntry.organization_id == actor.organization_id)
-        .group_by(line.account_code)
-        .order_by(line.account_code)
+        .group_by(JournalLine.account_code)
     )
-    rows = list(db.session.execute(query))
-    debit = sum((row[1] for row in rows), Decimal(0))
-    credit = sum((row[2] for row in rows), Decimal(0))
+    # Reapply report_scope filters without relying on the report helper's selected rows.
+    period_id = typed_id(request.args["period_id"]) if "period_id" in request.args else None
+    branch_id = typed_id(request.args["branch_id"]) if "branch_id" in request.args else None
+    as_of = business_date(request.args["as_of"]) if "as_of" in request.args else None
+    start = business_date(request.args["from_date"]) if "from_date" in request.args else None
+    end = business_date(request.args["to_date"]) if "to_date" in request.args else None
+    if period_id:
+        line_query = line_query.where(JournalEntry.period_id == period_id)
+    if branch_id:
+        line_query = line_query.where(JournalEntry.branch_id == branch_id)
+    zone = ZoneInfo("Asia/Kolkata")
+    if as_of:
+        line_query = line_query.where(
+            JournalEntry.created_at < datetime.combine(as_of + timedelta(days=1), time.min, zone)
+        )
+    if start:
+        line_query = line_query.where(
+            JournalEntry.created_at >= datetime.combine(start, time.min, zone)
+        )
+    if end:
+        line_query = line_query.where(
+            JournalEntry.created_at < datetime.combine(end + timedelta(days=1), time.min, zone)
+        )
+    line_query = line_query.order_by(JournalLine.account_code)
+    rows = list(db.session.execute(line_query))
+    codes = [row[0] for row in rows]
+    accounts = {
+        row.code: row
+        for row in db.session.scalars(
+            select(LedgerAccount).where(
+                LedgerAccount.organization_id == actor.organization_id,
+                LedgerAccount.code.in_(codes),
+            )
+        )
+    }
+    debit = sum((Decimal(row[1] or 0) for row in rows), Decimal(0)).quantize(Decimal("0.0001"))
+    credit = sum((Decimal(row[2] or 0) for row in rows), Decimal(0)).quantize(Decimal("0.0001"))
+    account_rows = []
+    unclassified = []
+    for code, debit_total, credit_total in rows:
+        debit_total = Decimal(debit_total or 0).quantize(Decimal("0.0001"))
+        credit_total = Decimal(credit_total or 0).quantize(Decimal("0.0001"))
+        net_debit = max(debit_total - credit_total, Decimal(0)).quantize(Decimal("0.0001"))
+        net_credit = max(credit_total - debit_total, Decimal(0)).quantize(Decimal("0.0001"))
+        account = accounts.get(code)
+        account_rows.append({
+            "code": code,
+            "name": account.name if account else None,
+            "category": account.category if account else "unclassified",
+            "debit": str(net_debit),
+            "credit": str(net_credit),
+        })
+        if not account:
+            unclassified.append(code)
     return serialized(
         {
-            "accounts": [{"code": code, "debit": str(d), "credit": str(c)} for code, d, c in rows],
-            "debit": str(debit),
-            "credit": str(credit),
+            "accounts": account_rows,
+            "debit": str(debit.quantize(Decimal("0.0001"))),
+            "credit": str(credit.quantize(Decimal("0.0001"))),
             "balanced": debit == credit,
+            "unclassified_accounts": unclassified,
+            "filters": filters,
             "mode": "synthetic",
         }
     )
@@ -135,27 +263,76 @@ def trial(_session, actor):
 @authenticated()
 def balance_sheet(_session, actor):
     ledger_read(actor)
-    rows = list(
-        db.session.execute(
-            select(
-                LedgerAccount.category,
-                func.sum(case((JournalLine.side == "debit", JournalLine.amount), else_=0)),
-                func.sum(case((JournalLine.side == "credit", JournalLine.amount), else_=0)),
+    scoped, filters = report_scope(actor)
+    totals = {}
+    for line, _entry in db.session.execute(scoped):
+        totals.setdefault(line.account_code, [Decimal(0), Decimal(0)])
+        if line.side == "debit":
+            totals[line.account_code][0] += line.amount
+        else:
+            totals[line.account_code][1] += line.amount
+    accounts = {
+        row.code: row
+        for row in db.session.scalars(
+            select(LedgerAccount).where(
+                LedgerAccount.organization_id == actor.organization_id,
+                LedgerAccount.code.in_(list(totals)),
             )
-            .join(JournalEntry)
-            .join(LedgerAccount, LedgerAccount.code == JournalLine.account_code)
-            .where(JournalEntry.organization_id == actor.organization_id)
-            .group_by(LedgerAccount.category)
         )
-    )
+    }
+    assets = liabilities = equity = Decimal(0)
+    unclassified = []
     result = []
-    for category, debit, credit in rows:
-        result.append(
-            {"category": category, "debit": str(debit), "credit": str(credit)}
-        )
+    for code in sorted(totals):
+        debit, credit = totals[code]
+        account = accounts.get(code)
+        category = account.category if account else "unclassified"
+        if category == "asset":
+            assets += debit - credit
+        elif category == "liability":
+            liabilities += credit - debit
+        elif category == "equity":
+            equity += credit - debit
+        elif category not in {"income", "expense"}:
+            unclassified.append(code)
+        result.append({
+            "code": code,
+            "name": account.name if account else None,
+            "category": category,
+            "debit": str(debit.quantize(Decimal("0.0001"))),
+            "credit": str(credit.quantize(Decimal("0.0001"))),
+        })
+    assets = assets.quantize(Decimal("0.0001"))
+    liabilities = liabilities.quantize(Decimal("0.0001"))
+    equity = equity.quantize(Decimal("0.0001"))
+    equation_supported = (
+        not unclassified
+        and "equity" in {account.category for account in accounts.values()}
+        and "asset" in {account.category for account in accounts.values()}
+        and "liability" in {account.category for account in accounts.values()}
+    )
+    equation_balanced = equation_supported and assets == liabilities + equity
+    reason = None
+    if unclassified:
+        reason = "Unclassified accounts prevent balance-sheet certification."
+    elif not equation_supported:
+        reason = "Approved asset, liability and equity classifications and opening balances are incomplete."
+    elif not equation_balanced:
+        reason = "Assets do not equal liabilities plus equity."
     return serialized(
         {
             "accounts": result,
+            "as_of": filters["as_of"],
+            "filters": filters,
+            "assets": str(assets),
+            "liabilities": str(liabilities),
+            "equity": str(equity),
+            "equation_supported": equation_supported,
+            "equation_balanced": equation_balanced,
+            "certification_reason": reason,
+            "opening_balances_supported": False,
+            "unclassified_accounts": unclassified,
+            "bank_reconciliation_integration": "bank-side-only",
             "mode": "synthetic",
             "certified": False,
         }
@@ -166,33 +343,167 @@ def balance_sheet(_session, actor):
 @authenticated()
 def profit_and_loss(_session, actor):
     ledger_read(actor)
-    rows = list(
-        db.session.execute(
-            select(
-                LedgerAccount.category,
-                LedgerAccount.code,
-                func.sum(case((JournalLine.side == "debit", JournalLine.amount), else_=0)),
-                func.sum(case((JournalLine.side == "credit", JournalLine.amount), else_=0)),
+    scoped, filters = report_scope(actor)
+    totals = {}
+    for line, _entry in db.session.execute(scoped):
+        totals.setdefault(line.account_code, [Decimal(0), Decimal(0)])
+        if line.side == "debit":
+            totals[line.account_code][0] += line.amount
+        else:
+            totals[line.account_code][1] += line.amount
+    accounts = {
+        row.code: row
+        for row in db.session.scalars(
+            select(LedgerAccount).where(
+                LedgerAccount.organization_id == actor.organization_id,
+                LedgerAccount.code.in_(list(totals)),
             )
-            .join(JournalEntry)
-            .join(LedgerAccount, LedgerAccount.code == JournalLine.account_code)
-            .where(
-                JournalEntry.organization_id == actor.organization_id,
-                LedgerAccount.category.in_(("income", "expense")),
-            )
-            .group_by(LedgerAccount.category, LedgerAccount.code)
         )
-    )
+    }
+    revenue = Decimal(0)
+    expenses = Decimal(0)
+    unclassified = []
+    result = []
+    for code in sorted(totals):
+        debit, credit = totals[code]
+        account = accounts.get(code)
+        category = account.category if account else "unclassified"
+        if category == "income":
+            revenue += credit - debit
+        elif category == "expense":
+            expenses += debit - credit
+        elif category not in {"asset", "liability", "equity"}:
+            unclassified.append(code)
+        result.append({
+            "code": code,
+            "name": account.name if account else None,
+            "category": category,
+            "debit": str(debit.quantize(Decimal("0.0001"))),
+            "credit": str(credit.quantize(Decimal("0.0001"))),
+        })
+    revenue = revenue.quantize(Decimal("0.0001"))
+    expenses = expenses.quantize(Decimal("0.0001"))
+    net_profit = revenue - expenses
     return serialized(
         {
-            "accounts": [
-                {"category": category, "code": code, "debit": str(debit), "credit": str(credit)}
-                for category, code, debit, credit in rows
-            ],
+            "accounts": result,
+            "filters": filters,
+            "revenue": str(revenue),
+            "expenses": str(expenses),
+            "gross_profit": None,
+            "gross_profit_supported": False,
+            "net_profit": str(net_profit),
+            "unclassified_accounts": unclassified,
+            "certification_reason": (
+                "Direct-cost and indirect-cost classifications are not approved."
+                if unclassified
+                else "Direct-cost, indirect-cost, recognition and tax policies are not fully approved."
+            ),
+            "period_start": filters["from_date"],
+            "period_end": filters["to_date"],
             "mode": "synthetic",
             "certified": False,
         }
     )
+
+
+@accounting.get("/statements/summary")
+@authenticated()
+def financial_statement_summary(_session, actor):
+    ledger_read(actor)
+    _, filters = report_scope(actor)
+    if "branch_id" in request.args:
+        abort(422, description="Branch-level liability and unallocated-receipt summaries are policy-gated")
+
+    from app.modules.enterprise import (
+        CustomerReceipt,
+        EmployeePayable,
+        ExpensePayable,
+        ReceivableAllocation,
+    )
+    from app.modules.intake_ledger import FarmerPayable
+    from app.modules.settlements import FarmerSettlement, SettlementAllocation
+    from app.modules.supply import PurchaseInvoice, Supplier, SupplierPayable
+
+    verified_receipts = db.session.scalar(
+        select(func.coalesce(func.sum(CustomerReceipt.amount), 0)).where(
+            CustomerReceipt.organization_id == actor.organization_id,
+            CustomerReceipt.status == "verified",
+        )
+    ) or Decimal(0)
+    allocated_receipts = db.session.scalar(
+        select(func.coalesce(func.sum(ReceivableAllocation.amount), 0))
+        .join(CustomerReceipt, ReceivableAllocation.receipt_id == CustomerReceipt.id)
+        .where(CustomerReceipt.organization_id == actor.organization_id)
+    ) or Decimal(0)
+    unallocated_receipts = max(
+        Decimal(verified_receipts) - Decimal(allocated_receipts),
+        Decimal(0),
+    )
+    supplier = db.session.execute(
+        select(
+            func.coalesce(func.sum(SupplierPayable.amount), 0),
+            func.coalesce(func.sum(SupplierPayable.paid_amount), 0),
+        )
+        .join(PurchaseInvoice, PurchaseInvoice.id == SupplierPayable.invoice_id)
+        .join(Supplier, Supplier.id == PurchaseInvoice.supplier_id)
+        .where(Supplier.organization_id == actor.organization_id)
+    ).one()
+    expense = db.session.scalar(
+        select(func.coalesce(func.sum(ExpensePayable.amount - ExpensePayable.paid_amount), 0)).where(
+            ExpensePayable.organization_id == actor.organization_id,
+        )
+    ) or Decimal(0)
+    payroll = db.session.scalar(
+        select(func.coalesce(func.sum(EmployeePayable.amount - EmployeePayable.paid_amount), 0)).where(
+            EmployeePayable.organization_id == actor.organization_id,
+        )
+    ) or Decimal(0)
+    farmer_paid = db.session.scalar(
+        select(func.coalesce(func.sum(SettlementAllocation.amount), 0)).where(
+            SettlementAllocation.paid_at.is_not(None),
+            SettlementAllocation.settlement_id.in_(
+                select(FarmerSettlement.id).where(
+                    FarmerSettlement.organization_id == actor.organization_id
+                )
+            ),
+        )
+    ) or Decimal(0)
+    farmer_original = db.session.scalar(
+        select(func.coalesce(func.sum(FarmerPayable.amount), 0))
+        .join(CollectionDraft, FarmerPayable.collection_id == CollectionDraft.id)
+        .where(CollectionDraft.organization_id == actor.organization_id)
+    ) or Decimal(0)
+    farmer_outstanding = max(Decimal(farmer_original) - Decimal(farmer_paid), Decimal(0))
+    return serialized({
+        "filters": filters,
+        "currency": "INR",
+        "unallocated_customer_receipts": {
+            "amount": str(unallocated_receipts.quantize(Decimal("0.0001"))),
+            "financial_statement_treatment": "unsupported_policy_gated",
+        },
+        "supplier_liabilities": {
+            "amount": str((Decimal(supplier[0]) - Decimal(supplier[1])).quantize(Decimal("0.0001"))),
+            "financial_statement_treatment": "unsupported_policy_gated",
+        },
+        "expense_liabilities": {
+            "amount": str(Decimal(expense).quantize(Decimal("0.0001"))),
+            "financial_statement_treatment": "unsupported_policy_gated",
+        },
+        "payroll_liabilities": {
+            "amount": str(Decimal(payroll).quantize(Decimal("0.0001"))),
+            "financial_statement_treatment": "unsupported_policy_gated",
+        },
+        "farmer_payment_liabilities": {
+            "amount": str(farmer_outstanding.quantize(Decimal("0.0001"))),
+            "financial_statement_treatment": "unsupported_policy_gated",
+        },
+        "bank_reconciliation": {
+            "treatment": "bank-side-only",
+            "book_side_supported": False,
+        },
+        "mode": "synthetic",
+    })
 
 
 def get_payment_journal(actor, id):
@@ -255,6 +566,7 @@ def approve_reversal(session, actor, id, request_id):
     undo = add_journal(
         JournalEntry(
             organization_id=actor.organization_id,
+            branch_id=journal.branch_id,
             reversal_of_id=id,
             period_id=period.id,
             source_key=f"reversal:{id}",

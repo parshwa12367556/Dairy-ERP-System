@@ -19,7 +19,9 @@ from app.models import (
     Organization,
     ScopeAssignment,
 )
+from app.modules.auth import SecurityAudit
 from app.modules.enterprise import (
+    BankAccount,
     BankReconciliation,
     BankStatementDraft,
     BankTransaction,
@@ -783,6 +785,196 @@ def test_customer_receipt_verification_and_duplicate_operation(auth_app):
     )
 
 
+def test_bank_reconciliation_import_matching_summary_and_isolation(auth_app):
+    from datetime import date
+    from uuid import uuid4
+
+    from app.modules.finance import AccountingPeriod
+
+    app = enterprise_app(auth_app)
+    token, principal = principal_headers(app)
+    client = app.test_client()
+
+    period = AccountingPeriod(
+        organization_id=principal.organization_id,
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 31),
+        closed=False,
+    )
+    db.session.add(period)
+    db.session.commit()
+
+    account = post(
+        client,
+        "/accounting/bank-accounts",
+        token,
+        {"name": "Synthetic Current Account", "account_reference": "SYN-" + uuid4().hex[:8]},
+        status=201,
+    )
+    account_id = account.json["data"]["id"]
+    statement_payload = {
+        "period_id": str(period.id),
+        "account_id": account_id,
+        "reference": "SYN-IMPORT-" + uuid4().hex[:8],
+        "opening_balance": "1000",
+        "closing_balance": "1250",
+        "statement_start": "2026-12-01",
+        "statement_end": "2026-12-31",
+        "import_adapter": "synthetic-json-v1",
+        "import_evidence": "Synthetic statement fixture",
+    }
+    statement = post(
+        client,
+        "/accounting/bank-statements",
+        token,
+        statement_payload,
+        status=201,
+    )
+    post(
+        client,
+        "/accounting/bank-statements",
+        token,
+        statement_payload,
+        status=409,
+    )
+    transactions = f"/accounting/bank-statements/{statement.json['data']['id']}/transactions"
+    transaction = post(
+        client,
+        transactions,
+        token,
+        {
+            "reference": "TXN-" + uuid4().hex[:8],
+            "amount": "250",
+            "currency": "INR",
+            "direction": "incoming",
+            "transaction_date": "2026-12-15",
+            "line_number": 1,
+            "evidence": "Synthetic imported line",
+        },
+        status=201,
+    )
+    post(
+        client,
+        transactions,
+        token,
+        {
+            "reference": "TXN-DUP-" + uuid4().hex[:8],
+            "amount": "10",
+            "currency": "INR",
+            "direction": "incoming",
+            "line_number": 1,
+        },
+        status=409,
+    )
+    reconciliation = post(
+        client,
+        "/accounting/bank-reconciliations",
+        token,
+        {
+            "period_id": str(period.id),
+            "account_id": account_id,
+            "reference": "REC-" + uuid4().hex[:8],
+            "evidence": "Synthetic reconciliation",
+        },
+        status=201,
+    )
+    reconciliation_id = reconciliation.json["data"]["id"]
+    route = f"/accounting/bank-reconciliations/{reconciliation_id}"
+    post(
+        client,
+        route + "/match",
+        token,
+        {
+            "transaction_id": transaction.json["data"]["id"],
+            "operation_id": str(uuid4()),
+            "amount": "100",
+            "source_kind": "unclassified",
+        },
+        status=201,
+    )
+    post(
+        client,
+        route + "/match",
+        token,
+        {
+            "transaction_id": transaction.json["data"]["id"],
+            "operation_id": str(uuid4()),
+            "amount": "150",
+            "source_kind": "unclassified",
+        },
+        status=409,
+    )
+    summary = client.get(
+        "/api/v1" + route + "/summary",
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert summary.status_code == 200
+    data = summary.json["data"]
+    assert data["bank_opening_balance"] == "1000.0000"
+    assert data["bank_closing_balance"] == "1250.0000"
+    assert data["calculated_movement"] == "250.0000"
+    assert data["matched_total"] == "100.0000"
+    assert data["account"]["id"] == account_id
+    assert data["unmatched_bank_entries"] == [
+        {
+            "id": transaction.json["data"]["id"],
+            "reference": transaction.json["data"]["reference"],
+            "amount": "250.0000",
+            "direction": "incoming",
+            "transaction_date": "2026-12-15",
+        }
+    ]
+    assert data["ambiguous_entries"]
+
+    other = Organization(code="B7-" + uuid4().hex[:8], name="Other bank org")
+    db.session.add(other)
+    db.session.flush()
+    other_account = BankAccount(
+        organization_id=other.id,
+        name="Other synthetic account",
+        account_reference="OTHER-" + uuid4().hex[:8],
+        currency="INR",
+        status="active",
+    )
+    db.session.add(other_account)
+    db.session.commit()
+    post(
+        client,
+        "/accounting/bank-reconciliations",
+        token,
+        {
+            "period_id": str(period.id),
+            "account_id": str(other_account.id),
+            "reference": "REC-CROSS-" + uuid4().hex[:8],
+            "evidence": "Cross-org attempt",
+        },
+        status=404,
+    )
+
+    closed = AccountingPeriod(
+        organization_id=principal.organization_id,
+        start_date=date(2027, 1, 1),
+        end_date=date(2027, 1, 31),
+        closed=True,
+    )
+    db.session.add(closed)
+    db.session.commit()
+    post(
+        client,
+        "/accounting/bank-statements",
+        token,
+        {
+            "period_id": str(closed.id),
+            "account_id": account_id,
+            "reference": "CLOSED-" + uuid4().hex[:8],
+            "opening_balance": "0",
+            "closing_balance": "0",
+        },
+        status=409,
+    )
+
+
 def test_receipt_allocation_overallocation_and_bank_match(auth_app):
     app = enterprise_app(auth_app)
     token, principal = principal_headers(app)
@@ -896,11 +1088,29 @@ def test_bank_discrepancy_blocks_independent_reconciliation(auth_app):
         closed=False,
     )
     db.session.add(period)
+    bank_account = BankAccount(
+        organization_id=principal.organization_id,
+        name="Synthetic operating account",
+        account_reference="SYN-BANK-001",
+        currency="INR",
+        status="active",
+    )
+    db.session.add(bank_account)
     db.session.commit()
     period_id = str(period.id)
+    account_id = str(bank_account.id)
     statement = post(
         client, "/accounting/bank-statements", token,
-        {"period_id": period_id, "reference": "SYN-STMT"}, status=201,
+        {
+            "period_id": period_id,
+            "account_id": account_id,
+            "reference": "SYN-STMT",
+            "opening_balance": "100",
+            "closing_balance": "125",
+            "statement_start": "2026-12-01",
+            "statement_end": "2026-12-31",
+        },
+        status=201,
     )
     transactions = f"/accounting/bank-statements/{statement.json['data']['id']}/transactions"
     post(client, transactions, token, {"reference": "USD", "amount": "25", "currency": "USD"}, status=422)
@@ -909,13 +1119,18 @@ def test_bank_discrepancy_blocks_independent_reconciliation(auth_app):
     )
     reconciliation = post(
         client, "/accounting/bank-reconciliations", token,
-        {"period_id": period_id, "reference": "SYN-REC", "evidence": "Synthetic statement"},
+        {
+            "period_id": period_id,
+            "account_id": account_id,
+            "reference": "SYN-REC",
+            "evidence": "Synthetic statement",
+        },
         status=201,
     )
     route = f"/accounting/bank-reconciliations/{reconciliation.json['data']['id']}"
     etag = reconciliation.headers["ETag"]
     transaction_id = transaction.json["data"]["id"]
-    match = {"transaction_id": transaction_id, "operation_id": str(uuid4()), "amount": "24"}
+    match = {"transaction_id": transaction_id, "operation_id": str(uuid4()), "amount": "26"}
     post(client, route + "/match", token, match, status=422)
     post(client, route + "/approve", token, status=403, etag=etag)
     post(client, route + "/approve", reviewer, status=409, etag=etag)
@@ -925,8 +1140,331 @@ def test_bank_discrepancy_blocks_independent_reconciliation(auth_app):
     )
     assert disputed.json["data"]["status"] == "disputed"
     post(client, route + "/match", token, {**match, "amount": "25"}, status=409)
-    post(client, route + "/approve", reviewer, status=409, etag=etag)
+    post(client, route + "/approve", reviewer, status=412, etag=etag)
 
+
+
+def test_financial_statements_posted_only_permissions_and_unclassified(auth_app):
+    from datetime import date
+    from uuid import uuid4
+
+    from app.models import JournalLine
+    from app.modules.finance import AccountingPeriod, LedgerAccount
+    from app.modules.intake_ledger import JournalEntry
+
+    app = enterprise_app(auth_app)
+    token, principal = principal_headers(app)
+    principal_org = db.session.get(Organization, principal.organization_id)
+    principal_org.code = "SMB-MILK-TEST-" + uuid4().hex[:12]
+    db.session.commit()
+    auditor, _ = principal_headers(app, "R12", principal.organization_id)
+    branch_manager, _ = principal_headers(app, "R03", principal.organization_id)
+    client = app.test_client()
+
+    period = AccountingPeriod(
+        organization_id=principal.organization_id,
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 31),
+        closed=False,
+    )
+    branch = Branch(
+        organization_id=principal.organization_id,
+        code="B8-A",
+        name="B8 Branch",
+        active=True,
+    )
+    other_branch = Branch(
+        organization_id=principal.organization_id,
+        code="B8-B",
+        name="B8 Other",
+        active=True,
+    )
+    db.session.add_all((period, branch, other_branch))
+    db.session.flush()
+    db.session.add_all([
+        LedgerAccount(
+            organization_id=principal.organization_id,
+            code="b8_asset",
+            name="B8 Asset",
+            category="asset",
+        ),
+        LedgerAccount(
+            organization_id=principal.organization_id,
+            code="b8_revenue",
+            name="B8 Revenue",
+            category="income",
+        ),
+        LedgerAccount(
+            organization_id=principal.organization_id,
+            code="b8_expense",
+            name="B8 Expense",
+            category="expense",
+        ),
+        LedgerAccount(
+            organization_id=principal.organization_id,
+            code="b8_unclassified",
+            name="B8 Unclassified",
+            category="other",
+        ),
+    ])
+    db.session.flush()
+    posted = JournalEntry(
+        organization_id=principal.organization_id,
+        branch_id=branch.id,
+        period_id=period.id,
+        source_key="b8-posted-" + uuid4().hex,
+        debit_account="b8_asset",
+        credit_account="b8_revenue",
+        debit=Decimal("100.0000"),
+        credit=Decimal("100.0000"),
+    )
+    db.session.add(posted)
+    db.session.flush()
+    db.session.add_all([
+        JournalLine(journal_id=posted.id, side="debit", account_code="b8_asset", amount=Decimal("100.0000")),
+        JournalLine(journal_id=posted.id, side="credit", account_code="b8_revenue", amount=Decimal("100.0000")),
+    ])
+    expense = JournalEntry(
+        organization_id=principal.organization_id,
+        branch_id=branch.id,
+        period_id=period.id,
+        source_key="b8-expense-" + uuid4().hex,
+        debit_account="b8_expense",
+        credit_account="b8_asset",
+        debit=Decimal("40.0000"),
+        credit=Decimal("40.0000"),
+    )
+    unposted = JournalEntry(
+        organization_id=principal.organization_id,
+        branch_id=branch.id,
+        period_id=period.id,
+        source_key="b8-unposted-" + uuid4().hex,
+        debit_account="b8_asset",
+        credit_account="b8_revenue",
+        debit=Decimal("999.0000"),
+        credit=Decimal("999.0000"),
+    )
+    db.session.add_all((expense, unposted))
+    db.session.flush()
+    db.session.add_all([
+        JournalLine(journal_id=expense.id, side="debit", account_code="b8_expense", amount=Decimal("40.0000")),
+        JournalLine(journal_id=expense.id, side="credit", account_code="b8_asset", amount=Decimal("40.0000")),
+    ])
+    db.session.commit()
+
+    headers = {"Authorization": "Bearer " + token}
+    trial = client.get(
+        "/api/v1/accounting/trial-balance",
+        headers=headers,
+        base_url="https://localhost",
+    )
+    assert trial.status_code == 200
+    trial_data = trial.json["data"]
+    assert trial_data["debit"] == "140.0000"
+    assert trial_data["credit"] == "140.0000"
+    assert trial_data["balanced"] is True
+    assert all(row["code"] != "b8_unclassified" for row in trial_data["accounts"])
+
+    auditor_trial = client.get(
+        "/api/v1/accounting/trial-balance",
+        headers={"Authorization": "Bearer " + auditor},
+        base_url="https://localhost",
+    )
+    assert auditor_trial.status_code == 200
+    branch_trial = client.get(
+        "/api/v1/accounting/trial-balance?branch_id=" + str(other_branch.id),
+        headers=headers,
+        base_url="https://localhost",
+    )
+    assert branch_trial.status_code == 200
+    assert branch_trial.json["data"]["accounts"] == []
+    denied = client.get(
+        "/api/v1/accounting/trial-balance",
+        headers={"Authorization": "Bearer " + branch_manager},
+        base_url="https://localhost",
+    )
+    assert denied.status_code == 403
+
+    pnl = client.get(
+        "/api/v1/accounting/statements/profit-and-loss",
+        headers=headers,
+        base_url="https://localhost",
+    )
+    assert pnl.status_code == 200
+    pnl_data = pnl.json["data"]
+    assert pnl_data["revenue"] == "100.0000"
+    assert pnl_data["expenses"] == "40.0000"
+    assert pnl_data["net_profit"] == "60.0000"
+    assert pnl_data["gross_profit_supported"] is False
+
+    balance = client.get(
+        "/api/v1/accounting/statements/balance-sheet?as_of=2026-12-31",
+        headers=headers,
+        base_url="https://localhost",
+    )
+    assert balance.status_code == 200
+    balance_data = balance.json["data"]
+    assert balance_data["assets"] == "60.0000"
+    assert balance_data["liabilities"] == "0.0000"
+    assert balance_data["equity"] == "0.0000"
+    assert balance_data["certified"] is False
+    assert balance_data["opening_balances_supported"] is False
+
+    summary = client.get(
+        "/api/v1/accounting/statements/summary",
+        headers=headers,
+        base_url="https://localhost",
+    )
+    assert summary.status_code == 200
+    assert summary.json["data"]["unallocated_customer_receipts"]["financial_statement_treatment"] == "unsupported_policy_gated"
+    assert summary.json["data"]["bank_reconciliation"]["book_side_supported"] is False
+
+    cross = client.get(
+        "/api/v1/accounting/trial-balance?branch_id=" + str(uuid4()),
+        headers=headers,
+        base_url="https://localhost",
+    )
+    assert cross.status_code == 404
+
+
+def test_audit_read_scope_and_r12_read_only(auth_app):
+    from uuid import uuid4
+
+    app = enterprise_app(auth_app)
+    r12, auditor = principal_headers(app, "R12")
+    r03, _ = principal_headers(app, "R03", auditor.organization_id)
+    db.session.add(
+        SecurityAudit(
+            actor_id=auditor.id,
+            subject_id=auditor.id,
+            action="financial.audit.fixture",
+            request_id=uuid4().hex,
+            resource_type="financial",
+            resource_id=uuid4(),
+        )
+    )
+    db.session.commit()
+    client = app.test_client()
+    allowed = client.get(
+        "/api/v1/reports/audit",
+        headers={"Authorization": "Bearer " + r12},
+        base_url="https://localhost",
+    )
+    assert allowed.status_code == 200
+    assert allowed.json["data"]["items"]
+    denied = client.get(
+        "/api/v1/reports/audit",
+        headers={"Authorization": "Bearer " + r03},
+        base_url="https://localhost",
+    )
+    assert denied.status_code == 403
+    unauthenticated = client.get(
+        "/api/v1/reports/audit",
+        base_url="https://localhost",
+    )
+    assert unauthenticated.status_code == 401
+
+
+def test_operational_collection_report_csv_formula_and_audit(auth_app):
+    from datetime import date
+    from uuid import uuid4
+
+    from app.core.report_exports import csv_formula_safe
+    from app.modules.collections import CollectionDraft
+    from app.modules.farmers import Farmer
+
+    app = enterprise_app(auth_app)
+    token, principal = principal_headers(app)
+    principal_org = db.session.get(Organization, principal.organization_id)
+    principal_org.code = "SMB-MILK-TEST-" + uuid4().hex[:12]
+    db.session.commit()
+    branch = Branch(
+        organization_id=principal.organization_id,
+        code="RPT-A",
+        name="=BranchInjected",
+        active=True,
+    )
+    db.session.add(branch)
+    db.session.flush()
+    farmer = Farmer(
+        organization_id=principal.organization_id,
+        branch_id=branch.id,
+        code="RPT-F1",
+        name="+SupplierInjected",
+        active=True,
+        status="active",
+        cow=True,
+    )
+    db.session.add(farmer)
+    db.session.flush()
+    collection = CollectionDraft(
+        organization_id=principal.organization_id,
+        branch_id=branch.id,
+        farmer_id=farmer.id,
+        business_date=date(2026, 12, 17),
+        shift="morning",
+        unit="L",
+        quantity_litres=Decimal("10.250000"),
+        quantity_kg=None,
+        milk_type="cow",
+        status="accepted",
+        operator_id=principal.id,
+    )
+    db.session.add(collection)
+    db.session.commit()
+
+    assert csv_formula_safe("=SUM(1,1)") == "'=SUM(1,1)"
+    assert csv_formula_safe("  @SUM(1)") == "'  @SUM(1)"
+    assert csv_formula_safe("\tformula") == "'\tformula"
+    assert csv_formula_safe("10.2500") == "10.2500"
+
+    client = app.test_client()
+    report = client.get(
+        "/api/v1/reports/operational/collections",
+        query_string={"branch_id": str(branch.id), "date": "2026-12-17"},
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert report.status_code == 200
+    assert report.json["data"]["items"][0]["farmer_name"] == "+SupplierInjected"
+
+    exported = client.get(
+        "/api/v1/reports/operational/collections/export",
+        query_string={"branch_id": str(branch.id), "date": "2026-12-17"},
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert exported.status_code == 200
+    assert exported.mimetype == "text/csv"
+    text = exported.get_data(as_text=True)
+    assert "Branch" in text
+    assert "'=BranchInjected" in text
+    assert "'+SupplierInjected" in text
+    assert "10.250000" in text
+
+    r12_token, _ = principal_headers(app, "R12", principal.organization_id)
+    denied_role, _ = principal_headers(app, "R13", principal.organization_id)
+    r12_read = client.get(
+        "/api/v1/reports/operational/collections",
+        query_string={"branch_id": str(branch.id)},
+        headers={"Authorization": "Bearer " + r12_token},
+        base_url="https://localhost",
+    )
+    assert r12_read.status_code == 200
+    denied = client.get(
+        "/api/v1/reports/operational/collections",
+        query_string={"branch_id": str(branch.id)},
+        headers={"Authorization": "Bearer " + denied_role},
+        base_url="https://localhost",
+    )
+    assert denied.status_code == 403
+
+    unauthenticated = client.get(
+        "/api/v1/reports/operational/collections",
+        query_string={"branch_id": str(branch.id)},
+        base_url="https://localhost",
+    )
+    assert unauthenticated.status_code == 401
 
 
 def test_financial_contract_authenticated_generated_requests(auth_app):
@@ -967,6 +1505,15 @@ def test_financial_contract_authenticated_generated_requests(auth_app):
                 allowed = {400, 403, 404, 409, 422, 428} if token_value else {401}
                 if operation.path == "/accounting/aging" and token_value:
                     allowed = allowed | {200}
+                if operation.path == "/reports/audit" and token_value:
+                    allowed = allowed | {200}
+                if operation.path in {
+                    "/reports/operational/collections",
+                    "/reports/operational/collections/export",
+                    "/reports/operational/settlements",
+                    "/reports/operational/settlements/export",
+                } and token_value:
+                    allowed = allowed | {200}
                 assert actual.status_code in allowed, (operation.path, actual.json)
                 case.validate_response(
                     Response.from_wsgi(actual),
@@ -979,5 +1526,5 @@ def test_financial_contract_authenticated_generated_requests(auth_app):
 
     for result in schema.get_all_operations():
         exercise(result.ok())
-    assert len(results) == 16
+    assert len(results) == 25
     assert all(counts == {"authenticated": 5, "unauthenticated": 5} for counts in results.values())

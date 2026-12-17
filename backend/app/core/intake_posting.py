@@ -19,6 +19,7 @@ def post_intake(item, amount):
         JournalEntry(
             payable_id=payable.id,
             organization_id=item.organization_id,
+            branch_id=item.branch_id,
             source_key=f"intake:{item.id}",
             debit_account="raw_milk_inventory",
             credit_account="farmer_payable",

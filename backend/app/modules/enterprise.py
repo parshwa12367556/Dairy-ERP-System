@@ -199,6 +199,20 @@ class AccountingPeriodCloseRequest(Entity, Versioned, db.Model):
     state: Mapped[str] = mapped_column(String(12), server_default=text("'pending'"))
 
 
+class BankAccount(OrganizationRecord, Versioned, db.Model):
+    __tablename__ = "bank_accounts"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "account_reference", name="uq_bank_accounts_org_reference"),
+        CheckConstraint("currency = 'INR'", name="bank_account_currency"),
+        CheckConstraint("status IN ('active','inactive')", name="bank_account_status"),
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(ForeignKey("branches.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    account_reference: Mapped[str] = mapped_column(String(80))
+    currency: Mapped[str] = mapped_column(String(3), server_default=text("'INR'"))
+    status: Mapped[str] = mapped_column(String(12), server_default=text("'active'"))
+
+
 class BankReconciliation(OrganizationRecord, Versioned, db.Model):
     __tablename__ = "bank_reconciliation_records"
     __table_args__ = (
@@ -207,6 +221,11 @@ class BankReconciliation(OrganizationRecord, Versioned, db.Model):
     )
     reference: Mapped[str] = mapped_column(String(80))
     period_id: Mapped[UUID] = mapped_column(ForeignKey("accounting_periods.id"))
+    account_id: Mapped[UUID | None] = mapped_column(ForeignKey("bank_accounts.id"))
+    branch_id: Mapped[UUID | None] = mapped_column(ForeignKey("branches.id"))
+    opening_balance: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
+    closing_balance: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
+    matching_digest: Mapped[str | None] = mapped_column(String(64))
     requested_by: Mapped[UUID] = mapped_column(ForeignKey("auth_accounts.id"))
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("auth_accounts.id"))
     evidence: Mapped[str] = mapped_column(String(240))
@@ -239,6 +258,10 @@ class Notification(OrganizationRecord, db.Model):
     payload: Mapped[str] = mapped_column(String(4096))
     status: Mapped[str] = mapped_column(String(12), server_default=text("'queued'"))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt_count: Mapped[int] = mapped_column(server_default=text("0"))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(240))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class NotificationAttempt(Entity, db.Model):
@@ -306,9 +329,15 @@ class ExpensePayable(Entity, db.Model):
 
 class BankReconciliationMatch(Entity, db.Model):
     __tablename__ = "bank_reconciliation_matches"
-    __table_args__ = (UniqueConstraint("reconciliation_id", "operation_id"),)
+    __table_args__ = (
+        UniqueConstraint("reconciliation_id", "operation_id"),
+        UniqueConstraint("transaction_id", name="uq_bank_reconciliation_matches_transaction"),
+    )
     reconciliation_id: Mapped[UUID] = mapped_column(ForeignKey("bank_reconciliation_records.id"), index=True)
     operation_id: Mapped[UUID]
+    transaction_id: Mapped[UUID | None] = mapped_column(ForeignKey("bank_transactions.id"))
+    source_kind: Mapped[str | None] = mapped_column(String(16))
+    source_id: Mapped[UUID | None] = mapped_column()
     journal_id: Mapped[UUID | None] = mapped_column(ForeignKey("journal_entries.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     status: Mapped[str] = mapped_column(String(16), server_default=text("'matched'"))
@@ -436,10 +465,23 @@ class BankStatementDraft(OrganizationRecord, db.Model):
     __tablename__ = "bank_statement_drafts"
     __table_args__ = (
         UniqueConstraint("organization_id", "reference", name="uq_bank_statement_drafts_org_reference"),
+        UniqueConstraint("organization_id", "import_hash", name="uq_bank_statement_drafts_org_import_hash"),
         CheckConstraint("status IN ('draft','submitted','approved')", name="bank_statement_status"),
+        CheckConstraint(
+            "statement_start IS NULL OR statement_end IS NULL OR statement_end >= statement_start",
+            name="bank_statement_dates",
+        ),
     )
     reference: Mapped[str] = mapped_column(String(80))
     period_id: Mapped[UUID] = mapped_column(ForeignKey("accounting_periods.id"))
+    account_id: Mapped[UUID | None] = mapped_column(ForeignKey("bank_accounts.id"))
+    opening_balance: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
+    closing_balance: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
+    statement_start: Mapped[date | None]
+    statement_end: Mapped[date | None]
+    import_adapter: Mapped[str | None] = mapped_column(String(80))
+    import_evidence: Mapped[str | None] = mapped_column(String(240))
+    import_hash: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12), server_default=text("'draft'"))
     submitted_by: Mapped[UUID] = mapped_column(ForeignKey("auth_accounts.id"))
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("auth_accounts.id"))
@@ -453,13 +495,28 @@ class BankTransaction(Entity, db.Model):
     __tablename__ = "bank_transactions"
     __table_args__ = (
         UniqueConstraint("statement_id", "reference", name="uq_bank_transactions_statement_reference"),
+        UniqueConstraint("statement_id", "line_number", name="uq_bank_transactions_statement_line"),
         CheckConstraint("amount >= 0", name="bank_transaction_amount"),
         CheckConstraint("status IN ('unmatched','matched','disputed')", name="bank_transaction_status"),
+        CheckConstraint("direction IN ('incoming','outgoing','unknown')", name="bank_transaction_direction"),
+        CheckConstraint("line_number IS NULL OR line_number > 0", name="bank_transaction_line"),
+        CheckConstraint(
+            "source_kind IS NULL OR source_kind IN "
+            "('customer_receipt','liability_settlement','payment_request','journal','unclassified')",
+            name="bank_transaction_source",
+        ),
     )
     statement_id: Mapped[UUID] = mapped_column(ForeignKey("bank_statement_drafts.id"), index=True)
     reference: Mapped[str] = mapped_column(String(80))
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     currency: Mapped[str] = mapped_column(String(3), server_default=text("'INR'"))
+    transaction_date: Mapped[date | None]
+    direction: Mapped[str] = mapped_column(String(8), server_default=text("'unknown'"))
+    line_number: Mapped[int | None]
+    original_evidence: Mapped[str | None] = mapped_column(String(240))
+    source_kind: Mapped[str | None] = mapped_column(String(16))
+    source_id: Mapped[UUID | None] = mapped_column()
+    matched_amount: Mapped[Decimal] = mapped_column(Numeric(19, 4), server_default=text("0"))
     status: Mapped[str] = mapped_column(String(12), server_default=text("'unmatched'"))
 
 

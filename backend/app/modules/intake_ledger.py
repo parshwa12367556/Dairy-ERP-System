@@ -82,6 +82,9 @@ class JournalEntry(Entity, db.Model):
     organization_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("organizations.id", ondelete="RESTRICT"), index=True
     )
+    branch_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("branches.id", ondelete="RESTRICT"), index=True
+    )
     payment_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("payment_requests.id", ondelete="RESTRICT"), unique=True
     )

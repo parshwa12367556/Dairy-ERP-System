@@ -88,6 +88,25 @@ export async function signIn(data: Credentials) {
   clearSession()
   accept(response.data)
 }
+export async function downloadCsv(path: string, filename: string) {
+  const headers = new Headers({ Accept: 'text/csv' })
+  if (access) headers.set('Authorization', 'Bearer ' + access)
+  const response = await fetch('/api/v1' + path, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers,
+  })
+  if (!response.ok) throw new ApiError(response.status, 'CSV export failed.')
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
 export async function signOut() {
   try { await api('/auth/logout', { method: 'POST' }) }
   finally { clearSession() }

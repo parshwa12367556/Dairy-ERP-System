@@ -30,10 +30,11 @@ def auth_app(request):
             "JWT_SECRET_KEY": "synthetic-key-only-used-in-tests-that-is-long",
             "AUTH_TOTP_KEY": Fernet.generate_key().decode(),
             "ENTERPRISE_DEV_ENABLED": True,
+            "MILK_DEV_ENABLED": True,
+            "FINANCE_DEV_ENABLED": True,
             "SUPPLY_DEV_ENABLED": True,
             "DISTRIBUTION_DEV_ENABLED": True,
             "MANUFACTURING_DEV_ENABLED": True,
-            "MILK_DEV_ENABLED": True,
         }
     )
     test_ip = str(IPv6Address(uuid4().int))

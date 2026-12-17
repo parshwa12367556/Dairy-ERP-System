@@ -7,14 +7,14 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from app import create_app
 from app.extensions import db
 from app.models import Branch, CollectionDraft, Farmer, Organization
-from app.modules.auth import Account
+from app.modules.auth import Account, SecurityAudit
 from app.modules.enterprise import (
     AccountingPeriodCloseRequest,
     ExpenseCategory,
@@ -167,6 +167,47 @@ def test_enterprise_notification_operation_is_duplicate_safe(postgres):
         )
         db.session.flush()
     db.session.rollback()
+
+
+def test_security_audit_history_is_immutable(postgres):
+    org = Organization(code=uuid4().hex, name="Audit synthetic")
+    db.session.add(org)
+    db.session.flush()
+    account = Account(
+        organization_id=org.id,
+        login_id="audit-fixture",
+        password_hash="synthetic",
+        role_code="R12",
+        active=True,
+    )
+    db.session.add(account)
+    db.session.flush()
+    row = SecurityAudit(
+        actor_id=account.id,
+        subject_id=account.id,
+        action="financial.audit.fixture",
+        request_id=uuid4().hex,
+        resource_type="financial",
+        resource_id=uuid4(),
+    )
+    db.session.add(row)
+    db.session.commit()
+    with pytest.raises(IntegrityError), db.session.begin_nested():
+        db.session.execute(
+            select(SecurityAudit).where(SecurityAudit.id == row.id)
+        )
+        db.session.execute(
+            text("UPDATE security_audit SET action='tampered' WHERE id=:id"),
+            {"id": row.id},
+        )
+    db.session.rollback()
+    with pytest.raises(IntegrityError), db.session.begin_nested():
+        db.session.execute(
+            text("DELETE FROM security_audit WHERE id=:id"),
+            {"id": row.id},
+        )
+    db.session.rollback()
+    assert db.session.get(SecurityAudit, row.id) is not None
 
 
 def test_enterprise_period_close_is_independent(postgres):

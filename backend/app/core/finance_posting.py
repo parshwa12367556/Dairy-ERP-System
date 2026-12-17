@@ -74,6 +74,7 @@ def payment_journal(payment, settlement):
     return add_journal(
         JournalEntry(
             organization_id=settlement.organization_id,
+            branch_id=settlement.branch_id,
             payment_id=payment.id,
             period_id=period.id,
             source_key=f"payment:{payment.id}",
