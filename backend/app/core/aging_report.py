@@ -245,7 +245,7 @@ def build_aging_report(actor, args):
         for payable, claim, paid_amount in db.session.execute(query):
             settled = min(max(money(paid_amount), ZERO), payable.amount)
             outstanding = max(payable.amount - settled, ZERO)
-            due, days, bucket = aging_fields(claim.expense_date)
+            due, days, bucket = aging_fields(None)
             add_item(
                 "payable",
                 {
@@ -287,7 +287,7 @@ def build_aging_report(actor, args):
         for payable, record, period, profile, paid_amount in db.session.execute(query):
             settled = min(max(money(paid_amount), ZERO), payable.amount)
             outstanding = max(payable.amount - settled, ZERO)
-            due, days, bucket = aging_fields(period.end_date)
+            due, days, bucket = aging_fields(None)
             add_item(
                 "payable",
                 {
@@ -341,7 +341,7 @@ def build_aging_report(actor, args):
         for payable, draft, farmer, paid_amount in db.session.execute(query):
             settled = min(max(money(paid_amount), ZERO), payable.amount)
             outstanding = max(payable.amount - settled, ZERO)
-            due, days, bucket = aging_fields(draft.business_date)
+            due, days, bucket = aging_fields(None)
             add_item(
                 "payable",
                 {

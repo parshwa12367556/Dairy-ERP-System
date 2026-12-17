@@ -860,6 +860,9 @@ def test_negative_and_zero_balances_are_not_reported_as_negative(aging):
     )
     if zero_item is not None:
         assert zero_item["outstanding"] == "0.0000"
+        assert zero_item["due_date"] is None
+        assert zero_item["aging_days"] is None
+        assert zero_item["aging_bucket"] == "no_due_date"
     default = get_aging(aging, "as_of=2026-03-31")
     assert default["summary"]["accounts_receivable"]["outstanding"] == "0.0000"
     assert all(item["outstanding"] != "0.0000" for item in default["items"])
