@@ -14,3 +14,209 @@ dist/
 .ruff_cache/
 .freebuff/
 .github/
+
+# ==========================================
+# SHREE MILK BANK - DAIRY ERP SYSTEM
+# Git Ignore Configuration
+# ==========================================
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials/
+*.secret
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Python virtual environments
+venv/
+.venv/
+env/
+ENV/
+backend/venv/
+backend/.venv/
+
+# Python testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+hypothesis/
+.pytype/
+.mypy_cache/
+.dmypy.json
+.pyre/
+
+# Flask
+instance/
+.webassets-cache/
+
+# Database files and local backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+*.backup
+*.sql.gz
+database_backups/
+db_backups/
+local_backups/
+
+# PostgreSQL local files
+pgdata/
+postgres_data/
+*.pid
+*.sock
+
+# Alembic
+# Keep migration scripts and configuration tracked.
+# Do not ignore backend/migrations/ or alembic.ini.
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Frontend build output
+frontend/dist/
+frontend/build/
+dist/
+build/
+.vite/
+.next/
+.nuxt/
+.output/
+
+# Package manager
+.npm/
+.pnpm-store/
+
+# TypeScript
+*.tsbuildinfo
+
+# Test reports
+test-results/
+playwright-report/
+blob-report/
+coverage/
+.nyc_output/
+
+# Playwright
+/playwright/.cache/
+
+# IDE and editors
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.iml
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Logs
+*.log
+logs/
+log/
+npm-debug.log*
+yarn-debug.log*
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*.orig
+*.rej
+*.old
+*.bak~
+~*
+
+# Local configuration
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+config.local.*
+settings.local.*
+
+# Certificates and generated security files
+certificates/
+certs/
+private_keys/
+*.csr
+
+# Generated reports and exports
+generated_reports/
+generated_exports/
+exported_data/
+*.csv.tmp
+
+# Uploads and user-generated files
+uploads/
+user_uploads/
+media/uploads/
+
+# Cache
+.cache/
+.parcel-cache/
+.turbo/
+temp/
+tmp/
+
+# Backup and archive files
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# ==========================================
+# END
+# ==========================================

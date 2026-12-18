@@ -49,6 +49,7 @@ from app.core.credentials import hasher, new_secret
 from app.core.directory_seed import seed_local_directory
 from app.core.finance_seed import seed_local_finance
 from app.core.milk_seed import seed_local_milk
+from app.core.notification_worker import run_notification_worker_command
 from app.extensions import db, jwt, migrate
 
 
@@ -145,6 +146,7 @@ def create_app(overrides=None):
         app.cli.add_command(seed_local_identities)
         app.cli.add_command(seed_permission_matrix)
         app.cli.add_command(seed_local_directory)
+    app.cli.add_command(run_notification_worker_command)
 
     @app.before_request
     def assign_request_id():

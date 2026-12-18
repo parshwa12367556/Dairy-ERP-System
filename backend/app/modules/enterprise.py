@@ -251,7 +251,19 @@ class NotificationPreference(Entity, db.Model):
 
 class Notification(OrganizationRecord, db.Model):
     __tablename__ = "notifications"
-    __table_args__ = (UniqueConstraint("organization_id", "operation_id"),)
+    __table_args__ = (
+        UniqueConstraint("organization_id", "operation_id"),
+        Index("ix_notifications_worker", "status", "next_attempt_at", "created_at"),
+        Index("ix_notifications_claim_recovery", "status", "claim_expires_at"),
+        CheckConstraint(
+            "attempt_count >= 0",
+            name="notification_attempt_count",
+        ),
+        CheckConstraint(
+            "status IN ('queued','delivering','delivered','failed','disabled')",
+            name="notification_status",
+        ),
+    )
     operation_id: Mapped[UUID]
     recipient_id: Mapped[UUID] = mapped_column(ForeignKey("auth_accounts.id"))
     category: Mapped[str] = mapped_column(String(80))
@@ -261,6 +273,9 @@ class Notification(OrganizationRecord, db.Model):
     attempt_count: Mapped[int] = mapped_column(server_default=text("0"))
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(240))
+    claim_token: Mapped[UUID | None] = mapped_column()
+    claim_owner: Mapped[str | None] = mapped_column(String(80))
+    claim_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

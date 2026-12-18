@@ -155,6 +155,29 @@ on `127.0.0.1:5000` from `backend/.env`. Pass `-Enterprise` to enable the
 enterprise routes. It requires `APP_ENV=development` and the runtime DSN for
 `smb_erp_runtime` on `smb_erp_dev`.
 
+### Notification worker
+
+The notification worker is a separate Flask CLI process and is never started
+by application import or test fixtures. It uses the synthetic notification
+provider only and requires no real email, SMS or push credentials.
+
+From `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app wsgi run-notification-worker --once --batch 25
+.\.venv\Scripts\python.exe -m flask --app wsgi run-notification-worker --batch 25 --interval 5
+```
+
+Use `--once` for a bounded maintenance or test run. For a persistent local
+worker, use `--batch` for the maximum notifications processed per poll and
+`--interval` for the polling delay in seconds. Stop it with `Ctrl+C`; the
+process closes the database session during shutdown.
+
+Production deployment should run the persistent worker as a separate supervised
+process or service, with the database runtime DSN and synthetic-provider
+configuration explicitly set. Do not expose the worker endpoint or provider
+credentials through the web tier.
+
 ### Development authentication
 
 Authentication for synthetic development is opt-in. Set `AUTH_ENABLED=1` and

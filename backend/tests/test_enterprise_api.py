@@ -1327,6 +1327,56 @@ def test_financial_statements_posted_only_permissions_and_unclassified(auth_app)
     assert cross.status_code == 404
 
 
+def test_notification_preference_worker_and_monitoring(auth_app):
+    from uuid import uuid4
+
+    app = enterprise_app(auth_app)
+    token, admin = principal_headers(app)
+    other_token, _ = principal_headers(app, "R10", admin.organization_id)
+    client = app.test_client()
+
+    preference = client.post(
+        "/api/v1/notifications/preferences",
+        json={"category": "synthetic", "enabled": False},
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert preference.status_code == 200
+    enqueued = client.post(
+        "/api/v1/notifications/enqueue",
+        json={
+            "recipient_id": str(admin.id),
+            "operation_id": str(uuid4()),
+            "category": "synthetic",
+            "payload": {"safe": True},
+        },
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert enqueued.status_code == 201
+    assert enqueued.json["data"]["status"] == "disabled"
+
+    worker = client.post(
+        "/api/v1/notifications/worker/run",
+        json={"limit": 10},
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert worker.status_code == 200
+    monitoring = client.get(
+        "/api/v1/notifications/monitoring",
+        headers={"Authorization": "Bearer " + token},
+        base_url="https://localhost",
+    )
+    assert monitoring.status_code == 200
+    denied = client.get(
+        "/api/v1/notifications/monitoring",
+        headers={"Authorization": "Bearer " + other_token},
+        base_url="https://localhost",
+    )
+    assert denied.status_code == 403
+
+
 def test_audit_read_scope_and_r12_read_only(auth_app):
     from uuid import uuid4
 
@@ -1514,6 +1564,12 @@ def test_financial_contract_authenticated_generated_requests(auth_app):
                     "/reports/operational/settlements/export",
                 } and token_value:
                     allowed = allowed | {200}
+                if operation.path in {
+                    "/notifications/preferences",
+                    "/notifications/worker/run",
+                    "/notifications/monitoring",
+                } and token_value:
+                    allowed = allowed | {200}
                 assert actual.status_code in allowed, (operation.path, actual.json)
                 case.validate_response(
                     Response.from_wsgi(actual),
@@ -1526,5 +1582,5 @@ def test_financial_contract_authenticated_generated_requests(auth_app):
 
     for result in schema.get_all_operations():
         exercise(result.ok())
-    assert len(results) == 25
+    assert len(results) == 28
     assert all(counts == {"authenticated": 5, "unauthenticated": 5} for counts in results.values())

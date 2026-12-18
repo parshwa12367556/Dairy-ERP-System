@@ -5,9 +5,8 @@ Revises: 0038_audit_history_immutable
 Create Date: 2026-12-17 19:00:00.000000
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "0039_notification_worker"
 down_revision = "0038_audit_history_immutable"

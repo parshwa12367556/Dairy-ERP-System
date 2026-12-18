@@ -14,13 +14,14 @@ from app.api.directory_validation import body, precondition, text_value, typed_i
 from app.api.milk_common import business_date, decimal_value, event, serialized
 from app.api.supply_common import page
 from app.core.aging_report import build_aging_report
-from app.core.auth_lifecycle import audit, authenticated
+from app.core.auth_lifecycle import audit, authenticated, now
 from app.core.directory_policy import policy
 from app.core.finance_posting import (
     customer_allocated_amount,
     invoice_allocated_amount,
     open_period,
 )
+from app.core.notification_worker import run_notification_worker
 from app.core.payment_simulator import DurableLiabilityProvider, SyntheticReceiptProvider
 from app.core.report_exports import MAX_REPORT_ROWS
 from app.extensions import db
@@ -50,6 +51,8 @@ from app.modules.enterprise import (
     LiabilityProviderTransaction,
     LiabilitySettlement,
     Notification,
+    NotificationAttempt,
+    NotificationPreference,
     NotificationTemplate,
     PayrollPeriod,
     PayrollRecord,
@@ -2570,7 +2573,16 @@ def notification_list(_session, actor):
         Notification.recipient_id == actor.id,
     )
     return serialized([
-        {"id": str(row.id), "category": row.category, "status": row.status, "read": row.read_at is not None}
+        {
+            "id": str(row.id),
+            "category": row.category,
+            "status": row.status,
+            "attempt_count": row.attempt_count,
+            "next_attempt_at": row.next_attempt_at.isoformat() if row.next_attempt_at else None,
+            "delivered_at": row.delivered_at.isoformat() if row.delivered_at else None,
+            "last_error": row.last_error,
+            "read": row.read_at is not None,
+        }
         for row in page(query, Notification)
     ])
 
@@ -2592,7 +2604,7 @@ def notification_read(_session, actor, id):
         from app.core.auth_lifecycle import now
         row.read_at = now()
         db.session.commit()
-    return serialized({"id": str(id), "read": True}, entity=row)
+    return serialized({"id": str(id), "read": True})
 
 
 @notifications.post("/templates")
@@ -2633,11 +2645,152 @@ def notification_enqueue(_session, actor):
         category=text_value(values["category"], 80),
         payload=json.dumps(payload, sort_keys=True),
     )
+    preference = db.session.scalar(
+        select(NotificationPreference).where(
+            NotificationPreference.account_id == recipient.id,
+            NotificationPreference.category == row.category,
+        )
+    )
+    if preference is not None and not preference.enabled:
+        row.status = "disabled"
     db.session.add(row)
     db.session.flush()
     event(actor, "notifications.enqueue", "notification", row.id)
     db.session.commit()
-    return serialized({"id": str(row.id), "status": row.status}, 201, row)
+    return serialized({"id": str(row.id), "status": row.status}, 201)
+
+
+@notifications.get("/preferences")
+@authenticated()
+def notification_preferences_list(_session, actor):
+    permit(actor, "M18", "read", {"R01", "R02", "R03", "R10", "R21"})
+    rows = db.session.scalars(
+        select(NotificationPreference).where(
+            NotificationPreference.account_id == actor.id
+        ).order_by(NotificationPreference.category)
+    )
+    return serialized([
+        {"category": row.category, "enabled": row.enabled}
+        for row in rows
+    ])
+
+
+@notifications.post("/preferences")
+@authenticated(fresh=True)
+def notification_preference_set(_session, actor):
+    permit(actor, "M18", "update", {"R01", "R02", "R03", "R10", "R21"})
+    values = body({"category", "enabled"}, {"category", "enabled"})
+    if type(values["enabled"]) is not bool:
+        abort(422)
+    category = text_value(values["category"], 80)
+    row = db.session.scalar(
+        select(NotificationPreference).where(
+            NotificationPreference.account_id == actor.id,
+            NotificationPreference.category == category,
+        ).with_for_update()
+    )
+    if row:
+        row.enabled = values["enabled"]
+    else:
+        row = NotificationPreference(
+            account_id=actor.id,
+            category=category,
+            enabled=values["enabled"],
+        )
+        db.session.add(row)
+    db.session.flush()
+    event(actor, "notifications.preference.update", "notification_preference", row.id)
+    db.session.commit()
+    return serialized({"category": category, "enabled": row.enabled})
+
+
+@notifications.post("/worker/run")
+@authenticated(fresh=True)
+def notification_worker_run(_session, actor):
+    permit(actor, "M18", "manage", {"R01"})
+    values = body({"limit"}, {"limit"}) if request.is_json else {}
+    limit = values.get("limit", 25)
+    if type(limit) is not int or not 1 <= limit <= 100:
+        abort(422)
+    processed = run_notification_worker(limit)
+    event(actor, "notifications.worker.run", "notification", None)
+    db.session.commit()
+    return serialized({
+        "processed": len(processed),
+        "results": processed,
+        "delivered": processed.count("delivered"),
+        "queued_for_retry": processed.count("unknown") + processed.count("failed"),
+        "provider": "notification-simulator-v1",
+    })
+
+
+@notifications.get("/monitoring")
+@authenticated()
+def notification_monitoring(_session, actor):
+    permit(actor, "M18", "read", {"R01", "R02"})
+    rows = db.session.execute(
+        select(Notification.status, func.count(Notification.id))
+        .where(Notification.organization_id == actor.organization_id)
+        .group_by(Notification.status)
+    )
+    status_counts = {status: count for status, count in rows}
+    failed = db.session.scalar(
+        select(func.count(NotificationAttempt.id))
+        .join(Notification, NotificationAttempt.notification_id == Notification.id)
+        .where(
+            Notification.organization_id == actor.organization_id,
+            NotificationAttempt.outcome == "failed",
+        )
+    )
+    pending = status_counts.get("queued", 0) + status_counts.get("delivering", 0)
+    oldest = db.session.scalar(
+        select(Notification.created_at)
+        .where(
+            Notification.organization_id == actor.organization_id,
+            Notification.status == "queued",
+        )
+        .order_by(Notification.created_at.asc())
+        .limit(1)
+    )
+    expired_claims = db.session.scalar(
+        select(func.count(Notification.id)).where(
+            Notification.organization_id == actor.organization_id,
+            Notification.status == "delivering",
+            Notification.claim_expires_at.is_not(None),
+            Notification.claim_expires_at <= now(),
+        )
+    )
+    current_time = now()
+    oldest_seconds = int((current_time - oldest).total_seconds()) if oldest else 0
+    last_worker_run = db.session.scalar(
+        select(SecurityAudit.created_at)
+        .join(Account, Account.id == SecurityAudit.actor_id)
+        .where(
+            Account.organization_id == actor.organization_id,
+            SecurityAudit.action == "notifications.worker.run",
+        )
+        .order_by(SecurityAudit.created_at.desc())
+        .limit(1)
+    )
+    last_worker_error_row = db.session.scalar(
+        select(Notification.last_error)
+        .where(
+            Notification.organization_id == actor.organization_id,
+            Notification.last_error.is_not(None),
+        )
+        .order_by(Notification.created_at.desc())
+        .limit(1)
+    )
+    return serialized({
+        "status_counts": status_counts,
+        "pending": pending,
+        "failed_attempts": failed or 0,
+        "oldest_queued_age_seconds": oldest_seconds,
+        "expired_claims": expired_claims or 0,
+        "last_successful_worker_run": last_worker_run.isoformat() if last_worker_run else None,
+        "last_worker_error": last_worker_error_row,
+        "provider": "notification-simulator-v1",
+    })
 
 
 @configuration.post("")

@@ -585,6 +585,16 @@
         "responses":{"200":{"description":"Authorized UTF-8 CSV export","content":{"text/csv":{"schema":{"type":"string","format":"binary"}}}},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"description":"Unauthorized"},"422":{"description":"Export limit exceeded or invalid filters"}}
       }
     },
+    "/notifications/preferences": {
+      "get": {"responses":{"200":{"description":"Recipient notification preferences"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"description":"Unauthorized"}}},
+      "post": {"responses":{"200":{"description":"Preference updated"},"400":{"description":"Malformed request"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"description":"Unauthorized"},"422":{"description":"Invalid preference"}}}
+    },
+    "/notifications/worker/run": {
+      "post": {"responses":{"200":{"description":"Synthetic worker result"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"description":"Unauthorized"},"422":{"description":"Invalid worker limit"}}}
+    },
+    "/notifications/monitoring": {
+      "get": {"responses":{"200":{"description":"Notification status summary"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"description":"Unauthorized"}}}
+    },
     "/reports/audit": {
       "get": {
         "parameters": [
