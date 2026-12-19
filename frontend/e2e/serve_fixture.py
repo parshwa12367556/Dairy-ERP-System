@@ -164,6 +164,9 @@ def main():
             "AUTH_DEV_SIMULATOR": True,
             "MILK_DEV_ENABLED": True,
             "FINANCE_DEV_ENABLED": True,
+            "SUPPLY_DEV_ENABLED": True,
+            "ENTERPRISE_DEV_ENABLED": True,
+            "CORS_ALLOWED_ORIGINS": ("https://127.0.0.1:5173",),
         }
     )
     with app.app_context():

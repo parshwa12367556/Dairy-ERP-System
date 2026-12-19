@@ -496,6 +496,17 @@ def test_production_packaging_lineage_and_recall(manufacturing):
         }
         if role == "R16":
             metadata.update(package_amount="1", package_count=9, label_reference="Synthetic label")
+        if role == "R13":
+            metadata.update(
+                byproducts=[{
+                    "item_id": ids["MILK"],
+                    "lot_code": "SYN-BYPRODUCT",
+                    "quantity": "1",
+                    "manufactured_on": ctx.day.isoformat(),
+                    "expires_on": (ctx.day + timedelta(days=2)).isoformat(),
+                    "destination_id": ids["FIN"],
+                }]
+            )
         call(
             ctx,
             auth[role],
@@ -541,7 +552,7 @@ def test_production_packaging_lineage_and_recall(manufacturing):
         [{"position_id": str(raw.id), "quantity": "10"}],
         "9",
         "9",
-        "1",
+        "0",
     )
     raw_material = call(
         ctx,
@@ -637,20 +648,20 @@ def test_production_packaging_lineage_and_recall(manufacturing):
     )
     detail = call(ctx, auth["R01"], path, method="GET", status=200)
     rows = value(detail)["affected"]
-    row = next(row for row in rows if row["batch_id"] == packaged)
-    assert row["outstanding"] == "9.000000"
-    reconciled = call(
-        ctx,
-        auth["R01"],
-        path + "/reconcile",
-        {
-            "affected_id": row["id"],
-            "recovered": "9",
-            "evidence": "Synthetic stock counted in quarantine",
-        },
-        etag=detail,
-        status=200,
-    )
+    reconciled = detail
+    for row in rows:
+        reconciled = call(
+            ctx,
+            auth["R01"],
+            path + "/reconcile",
+            {
+                "affected_id": row["id"],
+                "recovered": row["outstanding"],
+                "evidence": "Synthetic stock counted in quarantine",
+            },
+            etag=reconciled,
+            status=200,
+        )
     call(
         ctx,
         auth["R05"],

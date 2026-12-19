@@ -2,7 +2,7 @@ import json
 import logging
 from uuid import uuid4
 
-from flask import Flask, g, has_request_context, jsonify
+from flask import Flask, g, has_request_context, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from app import models
@@ -151,6 +151,29 @@ def create_app(overrides=None):
     @app.before_request
     def assign_request_id():
         g.request_id = uuid4().hex
+
+    @app.before_request
+    def reject_cors_preflight():
+        origin = request.headers.get("Origin")
+        allowed = app.config["CORS_ALLOWED_ORIGINS"]
+        if origin and request.method == "OPTIONS" and origin in allowed:
+            return "", 204
+
+    @app.after_request
+    def cors_headers(response):
+        origin = request.headers.get("Origin")
+        allowed = app.config["CORS_ALLOWED_ORIGINS"]
+        if origin and origin in allowed:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Vary"] = "Origin"
+            response.headers["Access-Control-Allow-Headers"] = (
+                "Authorization, Content-Type, X-CSRF-Token, If-Match"
+            )
+            response.headers["Access-Control-Allow-Methods"] = (
+                "GET, POST, PATCH, DELETE, OPTIONS"
+            )
+        return response
 
     @app.after_request
     def response_headers(response):

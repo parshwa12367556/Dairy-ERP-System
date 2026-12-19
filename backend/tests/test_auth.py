@@ -131,6 +131,29 @@ def test_logout_revokes_access_token(auth_app):
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
 
 
+def test_exact_origin_cors_and_preflight(auth_app):
+    auth_app.config["CORS_ALLOWED_ORIGINS"] = ("https://127.0.0.1:5173",)
+    client = auth_app.test_client()
+    allowed = client.open(
+        "/api/v1/auth/me",
+        method="OPTIONS",
+        headers={"Origin": "https://127.0.0.1:5173"},
+        base_url="https://localhost",
+    )
+    assert allowed.status_code == 204
+    assert allowed.headers["Access-Control-Allow-Origin"] == "https://127.0.0.1:5173"
+    assert allowed.headers["Access-Control-Allow-Credentials"] == "true"
+
+    denied = client.open(
+        "/api/v1/auth/me",
+        method="GET",
+        headers={"Origin": "https://evil.example"},
+        base_url="https://localhost",
+    )
+    assert denied.status_code == 401
+    assert "Access-Control-Allow-Origin" not in denied.headers
+
+
 def test_canonical_read_requires_scope_and_owner(auth_app):
     principal, _ = account("R11")
     policy = auth_app.extensions["access_policy"]

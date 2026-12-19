@@ -13,6 +13,11 @@ def settings(overrides=None):
         "SQLALCHEMY_DATABASE_URI": os.getenv("DATABASE_URL"),
         "SECRET_KEY": os.getenv("SECRET_KEY"),
         "JWT_SECRET_KEY": os.getenv("JWT_SECRET_KEY"),
+        "CORS_ALLOWED_ORIGINS": tuple(
+            origin.strip()
+            for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+            if origin.strip()
+        ),
         "TESTING": False,
         "AUTH_DEV_SIMULATOR": os.getenv("AUTH_DEV_SIMULATOR", "0") == "1",
         "FINANCE_DEV_ENABLED": os.getenv("FINANCE_DEV_ENABLED", "0") == "1",

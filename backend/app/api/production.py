@@ -29,6 +29,7 @@ from app.core.settlement_policy import business_today
 from app.extensions import db
 from app.modules.auth import Account
 from app.modules.collections import CollectionDraft
+from app.modules.enterprise import ProductionOutput
 from app.modules.intake_ledger import SourceBatch
 from app.modules.manufacturing import (
     BatchLineage,
@@ -226,6 +227,17 @@ def approve_recipe(_session, actor, id):
 def order_data(row):
     planned = row.planned_quantity
     variance = row.actual_quantity - planned if row.actual_quantity is not None else None
+    outputs = [
+        {
+            "id": str(output.output_batch_id),
+            "kind": output.kind,
+            "quantity": str(output.quantity),
+            "unit": output.unit,
+        }
+        for output in db.session.scalars(
+            select(ProductionOutput).where(ProductionOutput.order_id == row.id)
+        )
+    ]
     return {
         "id": str(row.id),
         "reference": row.reference,
@@ -242,6 +254,7 @@ def order_data(row):
         "output_variance": str(variance) if variance is not None else None,
         "loss_quantity": str(row.loss_quantity) if row.loss_quantity is not None else None,
         "output_batch_id": str(row.output_batch_id) if row.output_batch_id else None,
+        "additional_outputs": outputs,
         "mode": "synthetic",
     }
 
@@ -488,10 +501,12 @@ def submit(_session, actor, id):
         select(ProductionStage.id).where(ProductionStage.order_id == id).limit(1)
     ):
         abort(409)
-    keys = {"lot_code", "output_quantity", "loss_quantity", "manufactured_on", "expires_on"}
+    allowed = {"lot_code", "output_quantity", "loss_quantity", "manufactured_on", "expires_on", "byproducts"}
+    required = {"lot_code", "output_quantity", "loss_quantity", "manufactured_on", "expires_on"}
     if line.kind == "packaging":
-        keys |= {"package_amount", "package_count", "label_reference"}
-    values = body(keys, keys)
+        allowed |= {"package_amount", "package_count", "label_reference"}
+        required |= {"package_amount", "package_count", "label_reference"}
+    values = body(allowed, required)
     output = decimal_value(values["output_quantity"], positive=True)
     if line.kind == "packaging":
         count = values["package_count"]
@@ -505,6 +520,11 @@ def submit(_session, actor, id):
     expiry = business_date(values["expires_on"])
     if loss < 0 or not made <= business_today() <= expiry:
         abort(422)
+    byproducts = values.get("byproducts", [])
+    if line.kind != "processing" and byproducts:
+        abort(422, description="Byproducts are supported only for processing orders")
+    if not isinstance(byproducts, list) or len(byproducts) > 25:
+        abort(422)
     product = owned(StockItem, db.session.get(RecipeVersion, row.recipe_id).product_id, actor)
     code = text_value(values["lot_code"], 80)
     matches = db.session.scalar(
@@ -514,6 +534,48 @@ def submit(_session, actor, id):
     )
     if matches:
         abort(409)
+    normalized_byproducts = []
+    byproduct_total = Decimal(0)
+    byproduct_item_ids = set()
+    byproduct_lots = set()
+    for entry in byproducts:
+        if not isinstance(entry, dict) or entry.keys() != {
+            "item_id", "lot_code", "quantity", "manufactured_on", "expires_on", "destination_id"
+        }:
+            abort(422)
+        item = owned(StockItem, typed_id(entry["item_id"]), actor)
+        if item.kind not in ("finished", "consumable"):
+            abort(422)
+        quantity = decimal_value(entry["quantity"], positive=True)
+        made = business_date(entry["manufactured_on"])
+        expires = business_date(entry["expires_on"])
+        if not made <= business_today() <= expires:
+            abort(422)
+        lot = text_value(entry["lot_code"], 80)
+        destination, warehouse = location_for(actor, typed_id(entry["destination_id"]))
+        if warehouse.facility_id != line.facility_id:
+            abort(403)
+        if item_unit(item) != item_unit(product):
+            abort(422)
+        if item.id in byproduct_item_ids:
+            abort(422)
+        if lot in byproduct_lots:
+            abort(422)
+        if db.session.scalar(
+            select(SourceBatch.id).where(SourceBatch.item_id == item.id, SourceBatch.lot_code == lot).limit(1)
+        ):
+            abort(409)
+        byproduct_item_ids.add(item.id)
+        byproduct_lots.add(lot)
+        byproduct_total += quantity
+        normalized_byproducts.append({
+            "item": item,
+            "lot": lot,
+            "quantity": quantity,
+            "made": made,
+            "expires": expires,
+            "destination": destination,
+        })
     dest, warehouse = location_for(actor, row.destination_id)
     if warehouse.facility_id != line.facility_id:
         abort(403)
@@ -552,8 +614,8 @@ def submit(_session, actor, id):
         lineage[(batch.id, unit, "packaging" if packaging_material else "consumption")] += (
             reservation.quantity
         )
-    if conserved != output + loss:
-        abort(422, description="Actual inputs must equal output plus recorded loss")
+    if conserved != output + loss + byproduct_total:
+        abort(422, description="Actual inputs must equal output plus byproducts plus recorded loss")
     for (parent, unit, kind), quantity in lineage.items():
         db.session.add(
             BatchLineage(
@@ -561,6 +623,45 @@ def submit(_session, actor, id):
             )
         )
     credit(dest.id, child, output, str(id))
+    db.session.add(
+        ProductionOutput(
+            order_id=row.id,
+            output_batch_id=child.id,
+            kind="main",
+            quantity=output,
+            unit=item_unit(product),
+        )
+    )
+    for byproduct in normalized_byproducts:
+        byproduct_batch = SourceBatch(
+            item_id=byproduct["item"].id,
+            lot_code=byproduct["lot"],
+            manufactured_on=byproduct["made"],
+            expires_on=byproduct["expires"],
+            state="held",
+        )
+        db.session.add(byproduct_batch)
+        db.session.flush()
+        for (parent, unit, kind), consumed in lineage.items():
+            db.session.add(
+                BatchLineage(
+                    parent_id=parent,
+                    child_id=byproduct_batch.id,
+                    kind="byproduct",
+                    quantity=consumed,
+                    unit=unit,
+                )
+            )
+        credit(byproduct["destination"].id, byproduct_batch, byproduct["quantity"], str(id))
+        db.session.add(
+            ProductionOutput(
+                order_id=row.id,
+                output_batch_id=byproduct_batch.id,
+                kind="byproduct",
+                quantity=byproduct["quantity"],
+                unit=item_unit(byproduct["item"]),
+            )
+        )
     row.output_batch_id, row.actual_quantity, row.loss_quantity, row.status = (
         child.id,
         output,

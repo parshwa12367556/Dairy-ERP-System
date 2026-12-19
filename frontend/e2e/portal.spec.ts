@@ -334,6 +334,74 @@ test('activated farmer completes phone verification and replaces the temporary p
   await expect(page.getByText(registeredName,{exact:true})).toBeVisible()
 })
 
+test('CORS, notification preference and CSV download acceptance', async ({page,request}) => {
+  await page.goto('/')
+  const identity = fixture!.admin
+  await fillLogin(page,'admin',identity.password)
+  await page.getByRole('button',{name:'Use an authenticator or recovery code'}).click()
+  await page.getByLabel('Verification code').fill(authenticator(identity.secret!))
+  const loginResponse = page.waitForResponse(r=>r.url().endsWith('/auth/login') && r.request().method()==='POST')
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  const loginData = await (await loginResponse).json()
+  const accessToken = loginData.data.access_token as string
+  const reauthStatus = await page.evaluate(async ({token,password,totp}) => {
+    const response = await fetch('/api/v1/auth/reauthenticate', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({password,totp}),
+    })
+    return response.status
+  }, {
+    token: accessToken,
+    password: identity.password,
+    totp: authenticator(identity.secret!,1),
+  })
+  expect(reauthStatus).toBe(200)
+  const preferenceStatus = await page.evaluate(async token => {
+    const response = await fetch('/api/v1/notifications/preferences', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({category:'browser-synthetic',enabled:false}),
+    })
+    return response.status
+  }, accessToken)
+  expect(preferenceStatus).toBe(200)
+  await page.evaluate(async () => {
+    const response = await fetch('http://127.0.0.1:55017/api/v1/auth/me', {
+      method: 'GET',
+      credentials: 'include',
+    })
+    return response.status
+  })
+  const allowed = await request.get('http://127.0.0.1:55017/api/v1/notifications/monitoring', {
+    headers: { Origin: 'https://127.0.0.1:5173' },
+  })
+  expect(allowed.status()).toBe(401)
+  expect(allowed.headers()['access-control-allow-origin']).toBe('https://127.0.0.1:5173')
+
+  const denied = await request.get('http://127.0.0.1:55017/api/v1/notifications/monitoring', {
+    headers: { Origin: 'https://evil.example' },
+  })
+  expect(denied.status()).toBe(401)
+  expect(denied.headers()['access-control-allow-origin']).toBeUndefined()
+
+  await page.goto('/accounting')
+  await page.getByRole('button',{name:'Collection report',exact:true}).click()
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button',{name:'Export authorized CSV',exact:true}).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('milk_collections.csv')
+  expect(await download.failure()).toBeNull()
+})
+
 test('farmer sign-in, mobile navigation and own-record isolation', async ({page},info) => {
   await page.setViewportSize({width:390,height:844})
   await page.goto('/')

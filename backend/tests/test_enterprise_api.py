@@ -76,11 +76,22 @@ def principal_headers(app, role="R01", organization_id=None, *, fresh=False):
     assert response.status_code == 200
     token = response.json["data"]["access_token"]
     if fresh or role in {"R01", "R02"}:
+        db.session.refresh(principal)
+        last_step = principal.last_totp_step
+        reauth_step = int(time.time()) // 30
+        candidate = next(
+            (
+                candidate
+                for candidate in (reauth_step - 1, reauth_step, reauth_step + 1)
+                if last_step is None or candidate > last_step
+            ),
+            reauth_step,
+        )
         reauth = client.post(
             "/api/v1/auth/reauthenticate",
             json={
                 "password": PASSWORD,
-                "totp": totp_code(secret, step + 1),
+                "totp": totp_code(secret, candidate),
             },
             headers={"Authorization": "Bearer " + token},
             base_url="https://localhost",

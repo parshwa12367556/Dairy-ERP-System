@@ -1,10 +1,10 @@
 import os
+import sys
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import create_app
 
@@ -16,4 +16,3 @@ config.set_main_option("script_location", str(path))
 with app.app_context():
     command.check(config)
 print("DRIFT_OK")
-print(f"time_mean={statistics.mean([1])}")

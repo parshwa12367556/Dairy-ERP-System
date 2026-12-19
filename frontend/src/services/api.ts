@@ -89,13 +89,20 @@ export async function signIn(data: Credentials) {
   accept(response.data)
 }
 export async function downloadCsv(path: string, filename: string) {
-  const headers = new Headers({ Accept: 'text/csv' })
-  if (access) headers.set('Authorization', 'Bearer ' + access)
-  const response = await fetch('/api/v1' + path, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-    headers,
-  })
+  async function getCsv() {
+    const headers = new Headers({ Accept: 'text/csv' })
+    if (access) headers.set('Authorization', 'Bearer ' + access)
+    return fetch('/api/v1' + path, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers,
+    })
+  }
+  let response = await getCsv()
+  if (response.status === 401 && csrf()) {
+    const refreshed = await refresh()
+    if (refreshed) response = await getCsv()
+  }
   if (!response.ok) throw new ApiError(response.status, 'CSV export failed.')
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
